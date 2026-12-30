@@ -1,0 +1,59 @@
+<div id="signOnSettings" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-checkbox,emby-select" data-controller="__plugin/SingleSignOn.js">
+  <style>
+    #signOnSettings .so-row { display: flex; gap: .8em; align-items: center; }
+    #signOnSettings .so-row code { flex: 1; min-width: 0; padding: .8em 1em; border-radius: .3em; background: rgba(128, 128, 128, .18); overflow-wrap: anywhere; }
+    #signOnSettings .so-look { display: grid; grid-template-columns: 1fr 1fr 5em; gap: 0 1em; align-items: start; }
+    #signOnSettings .so-look input[type=color] { width: 100%; height: 2.9em; padding: .2em; border: 0; border-radius: .2em; background: rgba(128, 128, 128, .18); cursor: pointer; }
+    #signOnSettings .so-people { margin: 0; padding: 0; list-style: none; }
+    #signOnSettings .so-people li { display: flex; gap: 1em; align-items: center; padding: .4em 0; border-top: 1px solid rgba(128, 128, 128, .25); }
+    #signOnSettings .so-people div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+    #signOnSettings .so-people small { display: block; opacity: .7; }
+    @media (max-width: 40em) { #signOnSettings .so-look { grid-template-columns: 1fr 5em; } #signOnSettings .so-look > :first-child { grid-column: 1 / -1; } }
+  </style>
+  <div data-role="content">
+    <div class="content-primary">
+      <form>
+        <h1 class="sectionTitle">Single Sign-On</h1>
+
+        <h2 class="sectionTitle">Provider</h2>
+        <div class="inputContainer">
+          <input is="emby-input" id="soAddress" type="url" required label="Server Address" />
+          <div class="fieldDescription">Where people open Jellyfin.</div>
+        </div>
+        <div class="inputContainer">
+          <div class="inputLabel">Redirect URL</div>
+          <div class="so-row"><code id="soRedirect"></code><button is="emby-button" type="button" id="soCopy" class="raised"><span>Copy</span></button></div>
+          <div class="fieldDescription">Enter this at your provider.</div>
+        </div>
+        <div class="inputContainer"><input is="emby-input" id="soIssuer" type="url" required label="Issuer URL" /></div>
+        <div class="inputContainer"><input is="emby-input" id="soClient" type="text" required label="Client ID" autocomplete="off" /></div>
+        <div class="inputContainer"><input is="emby-input" id="soSecret" type="password" required label="Client Secret" autocomplete="new-password" /></div>
+
+        <h2 class="sectionTitle">Button</h2>
+        <div class="so-look">
+          <div class="inputContainer"><input is="emby-input" id="soText" type="text" required maxlength="60" label="Text" /></div>
+          <div class="inputContainer">
+            <input is="emby-input" id="soIcon" type="text" label="Icon" />
+            <div class="fieldDescription">The name of a Material icon, or a link to an image.</div>
+          </div>
+          <div class="inputContainer"><label class="inputLabel" for="soColor">Color</label><input id="soColor" type="color" /></div>
+        </div>
+
+        <h2 class="sectionTitle">New Members</h2>
+        <div class="checkboxContainer checkboxContainer-withDescription">
+          <label><input is="emby-checkbox" type="checkbox" id="soCreate" /><span>Create Accounts</span></label>
+          <div class="fieldDescription checkboxFieldDescription">Everyone your provider lets in can create an account. Otherwise, they can only connect one that exists.</div>
+        </div>
+        <div class="selectContainer" id="soTemplateBox">
+          <select is="emby-select" id="soTemplate" label="Copy Permissions From"></select>
+          <div class="fieldDescription">Library access and other permissions for new accounts. Never makes anyone an administrator.</div>
+        </div>
+
+        <button is="emby-button" type="submit" class="raised button-submit block"><span>Save</span></button>
+      </form>
+
+      <h2 class="sectionTitle" style="margin-top: 2em">Connected Accounts</h2>
+      <ul class="so-people" id="soPeople"></ul>
+    </div>
+  </div>
+</div>

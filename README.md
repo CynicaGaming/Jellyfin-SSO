@@ -1,0 +1,29 @@
+# Single Sign-On for Jellyfin
+
+Adds a sign-in button for any **OpenID Connect** provider to Jellyfin's sign-in page. Needs Jellyfin 12.
+
+## Install
+
+1. In Jellyfin, open **Dashboard > Plugins** and add this repository: `https://raw.githubusercontent.com/CynicaGaming/Jellyfin-SSO/main/manifest.json`
+2. Install **Single Sign-On** and restart Jellyfin.
+3. Open **Dashboard > Single Sign-On**. Copy the **Redirect URL** to your provider, and enter the **Issuer URL**, **Client ID** and **Client Secret** it gives you.
+
+## Accounts
+
+- The first time, people connect the account they already have with its password. If **Create Accounts** is on, they can create a new one instead.
+- An account is recognized by the provider's permanent ID, never by a name. A new account whose name is taken gets a number.
+- New accounts get a long random password that nobody knows, so nobody can sign in by name alone. **Copy Permissions From** decides what they can see.
+- Disabled accounts, remote access and access schedules work as they do with a password.
+- Whoever loses access at the provider can't sign in again, but stays signed in on their devices until you sign them out in Jellyfin.
+
+Password sign-in stays available. Keep it for your administrator account, for when the provider is down.
+
+The button is for the web app and for apps that show it. On TVs and in other apps, use **Quick Connect**: sign in on the web, then enter the code there.
+
+## Development
+
+`./build.sh` needs the .NET 10 SDK and writes the plugin to `dist/`. `./release.sh "What changed"` also adds it to the catalog. `node --test test/flow.mjs` signs in to a running server with a provider that lies. Only use a server made for it, since it creates accounts. Set `JELLYFIN_URL` and `JELLYFIN_ADMIN=name:password`.
+
+## License
+
+GPL-3.0, like the Jellyfin libraries it is built with.

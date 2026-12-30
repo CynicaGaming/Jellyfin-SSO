@@ -1,0 +1,202 @@
+// Signs in to a real Jellyfin server with a provider that can lie. See README.md for how to run it.
+import assert from 'node:assert/strict';
+import { createHash, createHmac, generateKeyPairSync, randomUUID, sign } from 'node:crypto';
+import { createServer } from 'node:http';
+import { test } from 'node:test';
+
+const J = process.env.JELLYFIN_URL ?? 'http://127.0.0.1:8096';
+const [ADMIN, PASSWORD] = (process.env.JELLYFIN_ADMIN ?? 'bryant:admin-pass').split(':');
+const ID = '6f0f2c0e-7d0b-4b52-9a55-2d3f6c1c8a7e';
+const SECRET = 'a-client-secret-that-is-long-enough-to-sign-with';
+const encode = (data) => Buffer.from(typeof data === 'string' ? data : JSON.stringify(data)).toString('base64url');
+
+// ---------- The provider ----------
+
+const [real, fake] = [0, 1].map(() => generateKeyPairSync('rsa', { modulusLength: 2048 }));
+const codes = new Map();
+let issuer;
+const signed = (payload, key = real.privateKey, header = { alg: 'RS256', kid: 'k' }) => {
+  const body = `${encode(header)}.${encode(payload)}`;
+  return `${body}.${sign('RSA-SHA256', Buffer.from(body), key).toString('base64url')}`;
+};
+const provider = createServer(async (req, res) => {
+  const { pathname } = new URL(req.url, issuer);
+  const say = (status, data) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(data));
+  if (pathname.endsWith('openid-configuration')) return say(200, { issuer, authorization_endpoint: `${issuer}/authorize`, token_endpoint: `${issuer}/token`, jwks_uri: `${issuer}/keys`, response_types_supported: ['code'], id_token_signing_alg_values_supported: ['RS256'], token_endpoint_auth_methods_supported: ['client_secret_post'] });
+  if (pathname === '/keys') return say(200, { keys: [{ ...real.publicKey.export({ format: 'jwk' }), kid: 'k', use: 'sig', alg: 'RS256' }] });
+  let text = '';
+  for await (const part of req) text += part;
+  const form = new URLSearchParams(text);
+  const about = codes.get(form.get('code'));
+  codes.delete(form.get('code'));
+  const challenge = createHash('sha256').update(form.get('code_verifier') ?? '').digest('base64url');
+  if (!about || challenge !== about.challenge || form.get('client_secret') !== SECRET) return say(400, { error: 'invalid_grant' });
+  say(200, { access_token: 'x', token_type: 'Bearer', id_token: about.token });
+});
+await new Promise((resolve) => provider.listen(0, '127.0.0.1', resolve));
+issuer = `http://127.0.0.1:${provider.address().port}`;
+test.after(() => provider.close());
+
+// ---------- A browser ----------
+
+const DEVICE = 'MediaBrowser Client="Test", Device="Test", DeviceId="flow", Version="1"';
+const call = async (path, { method = 'GET', body, token, cookie, origin } = {}) => {
+  const response = await fetch(`${J}${path}`, {
+    method, redirect: 'manual', body: body === undefined ? undefined : JSON.stringify(body),
+    headers: { 'content-type': 'application/json', authorization: DEVICE + (token ? `, Token="${token}"` : ''), ...(cookie && { cookie }), ...(origin && { origin }) },
+  });
+  const text = await response.text();
+  return { status: response.status, to: response.headers.get('location'), cookie: response.headers.getSetCookie()[0]?.split(';')[0], setCookie: response.headers.getSetCookie()[0], body: text.startsWith('{') || text.startsWith('[') ? JSON.parse(text) : text };
+};
+const password = (Username, Pw) => call('/Users/AuthenticateByName', { method: 'POST', body: { Username, Pw } });
+const admin = (await password(ADMIN, PASSWORD)).body.AccessToken;
+const as = (path, more) => call(path, { token: admin, ...more });
+const save = async (changes = {}) => {
+  const r = await as(`/Plugins/${ID}/Configuration`, { method: 'POST', body: { ServerAddress: J, IssuerUrl: issuer, ClientId: 'jelly', ClientSecret: SECRET, ButtonText: 'Sign In', ButtonColor: '#5865f2', ButtonIcon: 'key', CreateAccounts: true, TemplateUserId: '', ...changes } });
+  assert.equal(r.status, 204);
+};
+const userNamed = async (name) => (await as('/Users')).body.find((u) => u.Name === name);
+const newUser = async (name, pw = 'pw') => (await as('/Users/New', { method: 'POST', body: { Name: name, Password: pw } })).body;
+const unique = (name) => `${name}${randomUUID().slice(0, 6)}`;
+
+/** Through the provider. Returns where it ends, and the cookie. */
+async function arrive(claims, lie = {}) {
+  const start = await call('/SignOn/Start');
+  const ask = new URL(start.to).searchParams;
+  const now = Math.floor(Date.now() / 1000);
+  const payload = { iss: issuer, aud: 'jelly', iat: now, exp: now + 300, nonce: ask.get('nonce'), ...claims, ...lie.claims };
+  const code = randomUUID();
+  codes.set(code, { challenge: ask.get('code_challenge'), token: lie.token?.(payload) ?? signed(payload, lie.key) });
+  const path = `/SignOn/Callback?${new URLSearchParams({ code, state: lie.state ?? ask.get('state') })}`;
+  const back = await call(path, { cookie: 'cookie' in lie ? lie.cookie : start.cookie });
+  return { how: new URL(back.to).searchParams.get('signon'), cookie: back.cookie, start, path };
+}
+const enter = (cookie, body = {}, more) => call('/SignOn/Session', { method: 'POST', body, cookie, ...more });
+
+await save();
+
+test('a new member creates an account, and gets back into it even after a rename', async () => {
+  const name = unique('mia');
+  const first = await arrive({ sub: name, preferred_username: name });
+  assert.equal(first.how, 'done');
+  const question = await enter(first.cookie);
+  assert.deepEqual([question.status, question.body], [409, { name, canCreate: true }]);
+  const made = await enter(first.cookie, { Action: 'create' });
+  assert.deepEqual([made.status, made.body.User.Name, made.body.User.Policy.IsAdministrator], [200, name, false]);
+  assert.equal((await call('/Users/Me', { token: made.body.AccessToken })).body.Name, name);
+  assert.notEqual((await password(name, '')).status, 200, 'the name alone is not enough');
+  assert.equal((await enter(first.cookie)).status, 410, 'each sign-in counts once');
+
+  const again = await enter((await arrive({ sub: name, preferred_username: 'renamed' })).cookie);
+  assert.deepEqual([again.status, again.body.User.Id], [200, made.body.User.Id]);
+});
+
+test('nobody gets an account by its name', async () => {
+  const { cookie } = await arrive({ sub: unique('thief'), preferred_username: ADMIN.toUpperCase() });
+  const question = await enter(cookie);
+  assert.match(question.body.name, new RegExp(`^${ADMIN}-\\d+$`, 'i'));
+  const { body } = await enter(cookie, { Action: 'create' });
+  assert.notEqual(body.User.Id, (await userNamed(ADMIN)).Id);
+  assert.equal(body.User.Policy.IsAdministrator, false);
+  const odd = await enter((await arrive({ sub: unique('odd'), preferred_username: '<b>../🎲' })).cookie);
+  assert.equal(odd.body.name, 'b');
+});
+
+test('an existing account is connected with its password, once', async () => {
+  const name = unique('old');
+  const { Id } = await newUser(name);
+  const { cookie } = await arrive({ sub: name, preferred_username: 'x' });
+  assert.equal((await enter(cookie, { Action: 'connect', Username: name, Password: 'wrong' })).status, 422);
+  const done = await enter(cookie, { Action: 'connect', Username: name, Password: 'pw' });
+  assert.deepEqual([done.status, done.body.User.Id], [200, Id]);
+  assert.equal((await enter((await arrive({ sub: name })).cookie)).body.User.Id, Id);
+
+  const other = await arrive({ sub: unique('other') });
+  const taken = await enter(other.cookie, { Action: 'connect', Username: name, Password: 'pw' });
+  assert.deepEqual([taken.status, /already connected/.test(taken.body.detail)], [403, true]);
+
+  await as(`/SignOn/Accounts/${Id}`, { method: 'DELETE' });
+  assert.equal((await enter((await arrive({ sub: name })).cookie)).status, 409, 'disconnected');
+});
+
+test('passwords can not be guessed forever', async () => {
+  const { cookie } = await arrive({ sub: unique('guess') });
+  const tries = [];
+  for (let i = 0; i < 6; i++) tries.push((await enter(cookie, { Action: 'connect', Username: unique('nobody'), Password: 'x' })).status);
+  assert.deepEqual(tries, [422, 422, 422, 422, 403, 410]);
+});
+
+test('disabled accounts stay out, and new ones can be turned off', async () => {
+  const name = unique('off');
+  const made = await enter((await arrive({ sub: name, preferred_username: name })).cookie, { Action: 'create' });
+  await as(`/Users/${made.body.User.Id}/Policy`, { method: 'POST', body: { ...made.body.User.Policy, IsDisabled: true } });
+  const { status, body } = await enter((await arrive({ sub: name })).cookie);
+  assert.deepEqual([status, /disabled/.test(body.detail)], [403, true]);
+
+  await save({ CreateAccounts: false });
+  const { cookie } = await arrive({ sub: unique('late'), preferred_username: unique('late') });
+  assert.deepEqual([(await enter(cookie, { Action: 'create' })).status, (await enter(cookie)).body.canCreate], [409, false]);
+  await save();
+});
+
+test('new accounts copy permissions, but never those of an administrator', async () => {
+  const { Id, Policy } = await newUser(unique('template'));
+  await as(`/Users/${Id}/Policy`, { method: 'POST', body: { ...Policy, EnableAllFolders: false, EnableContentDownloading: false, IsAdministrator: true } });
+  await save({ TemplateUserId: Id });
+  const { body } = await enter((await arrive({ sub: unique('copy'), preferred_username: unique('copy') })).cookie, { Action: 'create' });
+  const { EnableAllFolders, EnableContentDownloading, IsAdministrator } = body.User.Policy;
+  assert.deepEqual({ EnableAllFolders, EnableContentDownloading, IsAdministrator }, { EnableAllFolders: false, EnableContentDownloading: false, IsAdministrator: false });
+  await save();
+});
+
+test('a forged or borrowed ID token is refused', async () => {
+  const sub = 'x';
+  const past = Math.floor(Date.now() / 1000) - 3600;
+  const lies = {
+    'another key': { key: fake.privateKey },
+    'no signature': { token: (p) => `${encode({ alg: 'none' })}.${encode(p)}.` },
+    'the shared secret': { token: (p) => { const body = `${encode({ alg: 'HS256', kid: 'k' })}.${encode(p)}`; return `${body}.${createHmac('sha256', SECRET).update(body).digest('base64url')}`; } },
+    'the public key as a secret': { token: (p) => { const body = `${encode({ alg: 'HS256', kid: 'k' })}.${encode(p)}`; return `${body}.${createHmac('sha256', real.publicKey.export({ type: 'spki', format: 'pem' })).update(body).digest('base64url')}`; } },
+    'another app': { claims: { aud: 'someone-else' } },
+    'another provider': { claims: { iss: 'https://evil.example' } },
+    'too old': { claims: { iat: past, exp: past + 60 } },
+    'another sign-in': { claims: { nonce: 'other' } },
+    nobody: { claims: { sub: undefined } },
+  };
+  for (const [what, lie] of Object.entries(lies)) assert.equal((await arrive({ sub }, lie)).how, 'failed', what);
+});
+
+test('a sign-in belongs to the browser that started it', async () => {
+  assert.equal((await arrive({ sub: 'x' }, { state: 'other' })).how, 'expired');
+  assert.equal((await arrive({ sub: 'x' }, { cookie: undefined })).how, 'expired');
+  const good = await arrive({ sub: unique('x'), preferred_username: unique('x') });
+  assert.equal(good.how, 'done');
+  assert.match(good.setCookie ?? good.start.setCookie, /httponly/i);
+  assert.match(good.start.setCookie, /samesite=lax/i);
+  assert.equal((await enter(good.start.cookie)).status, 410, 'the cookie from before it is worth nothing');
+  assert.equal(new URL((await call(good.path, { cookie: good.start.cookie })).to).searchParams.get('signon'), 'expired', 'the address works once');
+  assert.equal((await enter(undefined)).status, 410);
+  assert.equal((await enter(good.cookie, {}, { origin: 'https://files.example.com' })).status, 403, 'another website');
+  const both = await Promise.all([1, 2, 3].map(() => enter(good.cookie, { Action: 'create' })));
+  assert.deepEqual(both.map((r) => r.status).sort(), [200, 410, 410], 'three clicks make one account');
+});
+
+test('only administrators see and change what is connected', async () => {
+  const name = unique('nosy');
+  const { body } = await enter((await arrive({ sub: name, preferred_username: name })).cookie, { Action: 'create' });
+  for (const [path, more] of [['/SignOn/Accounts'], [`/SignOn/Accounts/${body.User.Id}`, { method: 'DELETE' }], ['/SignOn/Test', { method: 'POST', body: issuer }], [`/Plugins/${ID}/Configuration`]]) {
+    assert.equal((await call(path, more)).status, 401, path);
+    assert.equal((await call(path, { ...more, token: body.AccessToken })).status, 403, path);
+  }
+  assert.ok((await as('/SignOn/Accounts')).body.some((a) => a.User === name));
+  assert.ok(!JSON.stringify((await call('/SignOn/Button')).body).includes(SECRET));
+});
+
+test('the web app gets the script, however it is asked for', async () => {
+  for (const path of ['/web/', '/web/index.html']) {
+    const page = await fetch(J + path, { headers: { 'accept-encoding': 'gzip, br', 'if-none-match': '*' } });
+    const text = await page.text();
+    assert.deepEqual([page.status, text.split('SignOn/login.js').length, text.includes('</html>')], [200, 2, true], path);
+  }
+  assert.ok(!(await (await fetch(`${J}/web/config.json`)).text()).includes('SignOn'));
+});
