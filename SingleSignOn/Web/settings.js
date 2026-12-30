@@ -41,11 +41,36 @@ export default function (view, params) {
     return element;
   };
   const label = (text) => Object.assign(document.createElement('span'), { textContent: text });
+  /** The real sign-in page in the preview, with the theme of this server, once it is there. */
+  const signInPage = () => {
+    try {
+      return $('soFrame').contentWindow.JellyfinSSO && $('soFrame').contentDocument.querySelector('#loginPage:not(.hide)');
+    } catch {
+      return null; // A proxy that doesn't allow frames.
+    }
+  };
+  function openPreview() {
+    if ($('soFrame').src) return;
+    $('soFrame').src = '?signon-preview#/login';
+    let tries = 0;
+    const timer = setInterval(() => {
+      const isThere = signInPage();
+      if (!isThere && ++tries < 100) return;
+      clearInterval(timer);
+      if (isThere) return drawPreview();
+      $('soFrameBox').classList.add('hide');
+      $('soPreview').classList.remove('hide');
+    }, 150);
+    new ResizeObserver(([{ contentRect }]) => ($('soFrame').style.transform = `scale(${contentRect.width / 600})`)).observe($('soFrameBox'));
+  }
   const drawPreview = () => {
-    window.JellyfinSSO?.place($('soPreview'), {
+    const look = {
       text: $('soText').value, icon: $('soIcon').value, color: $('soColor').value, fill: $('soFill').value, corners: $('soCorners').value,
       position: $('soPosition').value, hidePassword: $('soHidePassword').checked,
-    });
+    };
+    window.JellyfinSSO?.place($('soPreview'), look);
+    const real = signInPage();
+    if (real) $('soFrame').contentWindow.JellyfinSSO.place(real, look);
     $('soPositionBox').classList.toggle('hide', $('soHidePassword').checked);
   };
   /** An icon's name, a link to an image, or nothing. */
@@ -225,6 +250,7 @@ export default function (view, params) {
   const openTab = (open) => {
     tab = open;
     $('soForm').classList.toggle('hide', open === 'soConnected');
+    if (open === 'soStyle') openPreview();
     for (const id of TABS) {
       $(id).classList.toggle('hide', id !== open);
       $(`${id}Tab`).setAttribute('aria-selected', id === open);

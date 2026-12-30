@@ -42,6 +42,8 @@ public class AddScript : IStartupFilter
 {
     private const string Tag = "<script src=\"../SignOn/login.js\" defer></script>";
 
+    private const string PreviewTag = "<script src=\"../SignOn/preview.js\"></script>";
+
     public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
     {
         app.Use(Change);
@@ -77,7 +79,9 @@ public class AddScript : IStartupFilter
         var bytes = page.ToArray();
         if (context.Response.StatusCode == 200 && context.Response.ContentType?.StartsWith("text/html", StringComparison.OrdinalIgnoreCase) == true)
         {
-            bytes = Encoding.UTF8.GetBytes(With(Encoding.UTF8.GetString(bytes)));
+            var text = With(Encoding.UTF8.GetString(bytes));
+            if (context.Request.Query.ContainsKey("signon-preview")) text = text.Replace("<head>", "<head>" + PreviewTag, StringComparison.OrdinalIgnoreCase);
+            bytes = Encoding.UTF8.GetBytes(text);
             context.Response.ContentLength = bytes.Length;
             context.Response.Headers.Remove("ETag");
             context.Response.Headers.Remove("Last-Modified");

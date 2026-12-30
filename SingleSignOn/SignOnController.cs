@@ -36,10 +36,16 @@ public class SignOnController(Provider provider, Sessions sessions, Members memb
 
     /// <summary>The script on the sign-in page.</summary>
     [HttpGet("login.js")]
-    public IActionResult Script()
+    public IActionResult Script() => Script("login.js");
+
+    /// <summary>The script before all others when the sign-in page is shown in the settings.</summary>
+    [HttpGet("preview.js")]
+    public IActionResult Preview() => Script("preview.js");
+
+    private FileStreamResult Script(string name)
     {
         Response.Headers.CacheControl = "no-cache";
-        return File(typeof(Plugin).Assembly.GetManifestResourceStream("login.js")!, "text/javascript");
+        return File(typeof(Plugin).Assembly.GetManifestResourceStream(name)!, "text/javascript");
     }
 
     /// <summary>What the button looks like, or nothing until the plugin is set up.</summary>

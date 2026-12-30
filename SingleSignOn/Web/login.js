@@ -13,7 +13,7 @@
     .signon-button { display: flex !important; align-items: center; justify-content: center; gap: .6em; box-sizing: border-box; width: 100%; margin: .35em 0 !important; padding: .95em 1em; border: 0; border-radius: .3em; font: inherit; font-weight: 600; line-height: 1.35; cursor: pointer; text-decoration: none; transition: filter .15s; }
     .signon-button:hover { filter: brightness(1.12); }
     .signon-button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
-    .readOnlyContent.signon-top { margin: 1em auto 0 !important; }
+    .visualLoginForm .signon-top { max-width: 27em; margin: 0 auto; }
     html:not(.layout-tv) .signon-only :is(.manualLoginForm, .visualLoginForm, .btnManual, .btnForgotPassword), .layout-tv .signon-top, .layout-tv .signon-password { display: none !important; }
     .signon-button[disabled] { opacity: .6; cursor: default; }
     .signon-button .material-icons { font-size: 1.4em; }
@@ -59,7 +59,6 @@
   function place(page, look) {
     page.querySelectorAll('.signon-top, .signon-button, .signon-note, .signon-password').forEach((old) => old.remove());
     const content = page.querySelector('.readOnlyContent');
-    const button = draw(look);
     page.classList.toggle('signon-only', look.hidePassword);
     if (look.hidePassword) {
       const back = make('button', { type: 'button', className: 'raised cancel block emby-button signon-password' }, 'Use a Password');
@@ -67,13 +66,13 @@
         page.classList.remove('signon-only');
         back.remove();
       });
-      content.prepend(button, back);
+      content.prepend(draw(look), back);
     } else if (look.position === 'Above') {
-      page.firstElementChild.prepend(make('div', { className: 'readOnlyContent signon-top' }, button, make('div', { className: 'signon-or' }, 'or')));
+      // Below the title of the form, and of the list of users that may be there instead: themes move those around.
+      for (const first of ['.manualLoginForm .inputContainer', '#divUsers']) page.querySelector(first)?.before(make('div', { className: 'signon-top' }, draw(look), make('div', { className: 'signon-or' }, 'or')));
     } else {
-      content.prepend(button);
+      content.prepend(draw(look));
     }
-    return button;
   }
   window.JellyfinSSO = { place };
 
@@ -97,15 +96,17 @@
       return;
     }
     if (!page.querySelector('.readOnlyContent')) return;
-    const button = place(page, look);
+    place(page, look);
     if (how === 'done') return enter(page);
-    if (MESSAGES[how]) button.before(note(MESSAGES[how], true));
+    if (MESSAGES[how]) tell(page, MESSAGES[how]);
   }
   const note = (text, isBad) => {
     const element = make('p', { className: 'signon-note' }, text);
     if (isBad) element.setAttribute('role', 'alert');
     return element;
   };
+
+  const tell = (page, why) => page.querySelectorAll('.signon-button').forEach((button) => button.before(note(why, true)));
 
   /** Asks for the session, as this device. Jellyfin's own code then does what it does after a password. */
   async function enter(page, choice = {}) {
@@ -133,7 +134,7 @@
     page.classList.remove('signon-busy');
     page.querySelector('.signon-panel')?.remove();
     page.querySelectorAll('.signon-note').forEach((old) => old.remove());
-    if (why) page.querySelector('.signon-button')?.before(note(why, true));
+    if (why) tell(page, why);
   }
 
   function complain(panel, why) {
@@ -184,6 +185,8 @@
     panel.querySelector('.signon-cancel').addEventListener('click', () => leave(page));
   }
 
+  // In the settings, those put the button there.
+  if (new URLSearchParams(location.search).has('signon-preview')) return;
   document.addEventListener('viewshow', ({ target }) => target.id === 'loginPage' && show(target));
   const open = document.querySelector('#loginPage:not(.hide)');
   if (open) show(open);

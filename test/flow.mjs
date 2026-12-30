@@ -284,4 +284,8 @@ test('the web app gets the script, however it is asked for', async () => {
     assert.deepEqual([page.status, text.split('SignOn/login.js').length, text.includes('</html>')], [200, 2, true], path);
   }
   assert.ok(!(await (await fetch(`${J}/web/config.json`)).text()).includes('SignOn'));
+  const text = async (path) => (await fetch(J + path)).text();
+  assert.match(await text('/web/?signon-preview'), /<head><script src="..\/SignOn\/preview.js">/, 'before all others');
+  assert.ok(!(await text('/web/')).includes('preview.js'));
+  assert.match(await text('/SignOn/preview.js'), /localStorage/);
 });
