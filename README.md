@@ -14,6 +14,7 @@ Adds a sign-in button for any **OpenID Connect** provider to Jellyfin's sign-in 
 
 - With **Create Accounts** on, people get an account the first time they sign in. If their username is already taken, they are asked for its password, in case the account is theirs.
 - With it off, they connect the account they already have with its password.
+- Accounts use the person's picture from the provider, and follow it when it changes. A picture somebody picks in Jellyfin is left alone.
 - Under **Connected Accounts**, you can change which account someone signs in to.
 - An account is recognized by the provider's permanent ID, never by a name. A new account whose name is taken gets a number.
 - New accounts get a long random password that nobody knows, so nobody can sign in by name alone. Under **New Members** you pick their libraries and permissions. These apply when an account is created, and nobody becomes an administrator.

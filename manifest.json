@@ -9,6 +9,14 @@
     "imageUrl": "https://raw.githubusercontent.com/CynicaGaming/Jellyfin-SSO/main/images/plugin.png",
     "versions": [
       {
+        "version": "1.2.0.0",
+        "changelog": "Accounts use the person's profile picture, and follow it when it changes.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://raw.githubusercontent.com/CynicaGaming/Jellyfin-SSO/main/releases/jellyfin-sso_1.2.0.0.zip",
+        "checksum": "8c44fce504bd3535b1a107b21edfce40",
+        "timestamp": "2026-12-30T20:03:56Z"
+      },
+      {
         "version": "1.1.0.0",
         "changelog": "Renamed to Jellyfin SSO, with an image. Accounts are created without asking. You pick the libraries and permissions of new accounts, and can change who signs in to which account.",
         "targetAbi": "12.0.0.0",

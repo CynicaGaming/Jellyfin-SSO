@@ -14,6 +14,7 @@ const encode = (data) => Buffer.from(typeof data === 'string' ? data : JSON.stri
 
 const [real, fake] = [0, 1].map(() => generateKeyPairSync('rsa', { modulusLength: 2048 }));
 const codes = new Map();
+const pictures = new Map();
 let issuer;
 const signed = (payload, key = real.privateKey, header = { alg: 'RS256', kid: 'k' }) => {
   const body = `${encode(header)}.${encode(payload)}`;
@@ -23,6 +24,7 @@ const provider = createServer(async (req, res) => {
   const { pathname } = new URL(req.url, issuer);
   const say = (status, data) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(data));
   if (pathname.endsWith('openid-configuration')) return say(200, { issuer, authorization_endpoint: `${issuer}/authorize`, token_endpoint: `${issuer}/token`, jwks_uri: `${issuer}/keys`, response_types_supported: ['code'], id_token_signing_alg_values_supported: ['RS256'], token_endpoint_auth_methods_supported: ['client_secret_post'] });
+  if (pictures.has(pathname)) return res.writeHead(200).end(pictures.get(pathname));
   if (pathname === '/keys') return say(200, { keys: [{ ...real.publicKey.export({ format: 'jwk' }), kid: 'k', use: 'sig', alg: 'RS256' }] });
   let text = '';
   for await (const part of req) text += part;
@@ -124,7 +126,9 @@ test('an administrator changes which account someone signs in to', async () => {
   const made = (await enter((await arrive({ sub: name, preferred_username: name })).cookie)).body.User;
   const move = (from, to) => as(`/SignOn/Accounts/${from}`, { method: 'PUT', body: to });
   assert.deepEqual([(await move(made.Id, randomUUID())).status, (await move(Id, made.Id)).status, (await move(made.Id, Id)).status], [404, 404, 204]);
-  assert.equal((await enter((await arrive({ sub: name })).cookie)).body.User.Id, Id);
+  pictures.set('/moved.png', Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.from('moved')]));
+  assert.equal((await enter((await arrive({ sub: name, picture: `${issuer}/moved.png` })).cookie)).body.User.Id, Id);
+  assert.ok((await userNamed(mine)).PrimaryImageTag, 'with their picture');
   const other = (await enter((await arrive({ sub: unique('b'), preferred_username: unique('b') })).cookie)).body.User;
   assert.equal((await move(other.Id, Id)).status, 409, 'an account belongs to one person');
 });
@@ -134,6 +138,31 @@ test('passwords can not be guessed forever', async () => {
   const tries = [];
   for (let i = 0; i < 6; i++) tries.push((await enter(cookie, { Action: 'connect', Username: unique('nobody'), Password: 'x' })).status);
   assert.deepEqual(tries, [422, 422, 422, 422, 403, 410]);
+});
+
+test('accounts have the picture of the person', async () => {
+  const sub = unique('pic');
+  const png = (bytes) => Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.from(bytes)]);
+  const visit = async (claims) => (await enter((await arrive({ sub, preferred_username: sub, ...claims })).cookie)).body.User;
+  pictures.set('/1.png', png('one')).set('/2.png', png('two')).set('/evil', '<script>');
+  const made = await visit({ picture: `${issuer}/1.png` });
+  const tag = async () => (await as('/Users')).body.find((u) => u.Id === made.Id).PrimaryImageTag;
+  const first = await tag();
+  assert.ok(first);
+  await visit({ picture: `${issuer}/1.png` });
+  assert.equal(await tag(), first, 'the same one is not loaded again');
+  await visit({ picture: `${issuer}/2.png` });
+  const second = await tag();
+  assert.ok(second && second !== first, 'a new one is');
+  for (const picture of [`${issuer}/evil`, `${issuer}/none`, 'http://example.com/x.png', 'https://127.0.0.1/x.png', 'https://localhost/x.png', 'https://[::1]/x.png', 'file:///etc/passwd', 'nonsense']) {
+    assert.equal((await visit({ picture })).Id, made.Id, `${picture} keeps nobody out`);
+    assert.equal(await tag(), second, picture);
+  }
+  const own = await fetch(`${J}/UserImage?userId=${made.Id}`, { method: 'POST', headers: { 'content-type': 'image/png', authorization: `${DEVICE}, Token="${admin}"` }, body: png('mine').toString('base64') });
+  assert.equal(own.status, 204);
+  const mine = await tag();
+  await visit({ picture: `${issuer}/1.png` });
+  assert.equal(await tag(), mine, 'what they picked here stays');
 });
 
 test('disabled accounts stay out, and new ones can be turned off', async () => {

@@ -17,7 +17,7 @@ namespace SingleSignOn;
 
 [ApiController]
 [Route("SignOn")]
-public class SignOnController(Provider provider, Sessions sessions, Members members, Accounts accounts, IUserManager users, ISessionManager jellyfin, IAuthorizationContext auth, ILogger<SignOnController> logger) : ControllerBase
+public class SignOnController(Provider provider, Sessions sessions, Members members, Pictures pictures, Accounts accounts, IUserManager users, ISessionManager jellyfin, IAuthorizationContext auth, ILogger<SignOnController> logger) : ControllerBase
 {
     private const int MaxTries = 5;
 
@@ -139,6 +139,7 @@ public class SignOnController(Provider provider, Sessions sessions, Members memb
             }
 
             members.RequireMayUse(user, address);
+            await pictures.Update(user, person).ConfigureAwait(false);
             var device = await auth.GetAuthorizationInfo(Request).ConfigureAwait(false);
             var result = await jellyfin.AuthenticateDirect(new AuthenticationRequest
             {
@@ -178,7 +179,7 @@ public class SignOnController(Provider provider, Sessions sessions, Members memb
         var all = accounts.All();
         if (all.FirstOrDefault(a => a.UserId == userId) is not { } account || users.GetUserById(to) is null) return NotFound();
         if (all.Any(a => a.UserId == to)) return Conflict();
-        accounts.Connect(account with { UserId = to });
+        accounts.Connect(account with { UserId = to, Picture = null });
         return NoContent();
     }
 

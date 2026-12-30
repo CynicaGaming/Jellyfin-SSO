@@ -20,7 +20,8 @@ public class Accounts
         _all = File.Exists(path) ? JsonSerializer.Deserialize<List<Account>>(File.ReadAllText(path))! : [];
     }
 
-    public record Account(string Issuer, string Subject, Guid UserId, string Name);
+    /// <summary>Picture: the address of the one that was used last.</summary>
+    public record Account(string Issuer, string Subject, Guid UserId, string Name, string? Picture = null);
 
     public IReadOnlyList<Account> All()
     {

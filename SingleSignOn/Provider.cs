@@ -11,8 +11,8 @@ namespace SingleSignOn;
 /// <summary>Something the person or an administrator can read. Everything else that goes wrong only goes in the log.</summary>
 public class SignOnException(string message) : Exception(message);
 
-/// <summary>Who signed in. Name is what they are called there, and proves nothing.</summary>
-public record Person(string Issuer, string Subject, string Name);
+/// <summary>Who signed in. The name and the picture are what they chose there, and prove nothing.</summary>
+public record Person(string Issuer, string Subject, string Name, string? Picture);
 
 /// <summary>Talks to the OpenID Connect provider.</summary>
 public class Provider(IHttpClientFactory clients)
@@ -85,18 +85,18 @@ public class Provider(IHttpClientFactory clients)
         if (Claim(token, "nonce") != nonce) throw new InvalidOperationException("The ID token is for another sign-in");
         if (string.IsNullOrEmpty(token.Subject)) throw new InvalidOperationException("The ID token names nobody");
 
-        var name = Claim(token, "preferred_username");
-        if (name is null && !string.IsNullOrEmpty(provider.UserInfoEndpoint) && tokens.TryGetProperty("access_token", out var access))
+        var (name, picture) = (Claim(token, "preferred_username"), Claim(token, "picture"));
+        if ((name is null || picture is null) && !string.IsNullOrEmpty(provider.UserInfoEndpoint) && tokens.TryGetProperty("access_token", out var access))
         {
-            // Some providers only tell names here.
+            // Some providers only tell these here.
             using var ask = new HttpRequestMessage(HttpMethod.Get, provider.UserInfoEndpoint);
             ask.Headers.Authorization = new AuthenticationHeaderValue("Bearer", access.GetString());
             using var info = await Read(ask, stop).ConfigureAwait(false);
-            string? Text(string key) => info.RootElement.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
-            if (Text("sub") == token.Subject) name = Text("preferred_username") ?? Text("name");
+            string? Text(string key) => info.RootElement.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(value.GetString()) ? value.GetString() : null;
+            if (Text("sub") == token.Subject) (name, picture) = (name ?? Text("preferred_username") ?? Text("name"), picture ?? Text("picture"));
         }
 
-        return new Person(token.Issuer, token.Subject, name ?? Claim(token, "name") ?? token.Subject);
+        return new Person(token.Issuer, token.Subject, name ?? Claim(token, "name") ?? token.Subject, picture);
     }
 
     private static Task<TokenValidationResult> Validate(PluginConfiguration settings, OpenIdConnectConfiguration provider, string idToken) =>
