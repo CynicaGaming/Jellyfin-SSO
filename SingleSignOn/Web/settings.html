@@ -2,9 +2,17 @@
   <style>
     #signOnSettings .so-row { display: flex; gap: .8em; align-items: center; }
     #signOnSettings .so-row code { flex: 1; min-width: 0; padding: .8em 1em; border-radius: .3em; background: rgba(128, 128, 128, .18); overflow-wrap: anywhere; }
-    #signOnSettings .so-look { display: grid; grid-template-columns: 1fr 1fr 5em; gap: 0 1em; align-items: start; }
+    #signOnSettings .so-look { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0 1em; align-items: start; }
     #signOnSettings .so-look input[type=color] { width: 100%; height: 2.9em; padding: .2em; border: 0; border-radius: .2em; background: rgba(128, 128, 128, .18); cursor: pointer; }
     #signOnSettings .so-list { padding: .5em 1em; margin: 0 0 1.8em; }
+    #signOnSettings .so-preview { max-width: 27em; margin: 0 auto 2em; }
+    #signOnSettings .so-picker { position: relative; }
+    #signOnSettings #soPick { display: flex; gap: .6em; align-items: center; width: 100%; text-align: left; cursor: pointer; }
+    #signOnSettings #soPick span:nth-child(2) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #signOnSettings .so-icons { position: absolute; z-index: 5; top: 100%; left: 0; right: 0; padding: .6em; border: 1px solid rgba(128, 128, 128, .4); border-radius: .3em; background: #202020; box-shadow: 0 .5em 2em rgba(0, 0, 0, .5); }
+    #signOnSettings .so-options { max-height: 19em; margin-top: .5em; overflow-y: auto; }
+    #signOnSettings .so-options button { display: flex; gap: .8em; align-items: center; width: 100%; height: 2.6em; padding: 0 .6em; border: 0; border-radius: .2em; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; content-visibility: auto; contain-intrinsic-height: 2.6em; }
+    #signOnSettings .so-options button:hover, #signOnSettings .so-options button:focus-visible, #signOnSettings .so-options [aria-selected=true] { background: rgba(128, 128, 128, .3); }
     #signOnSettings .so-people a { display: flex; gap: 1em; align-items: center; padding: .7em .6em; border-top: 1px solid rgba(128, 128, 128, .25); color: inherit; text-decoration: none; }
     #signOnSettings .so-people a:hover, #signOnSettings .so-people a:focus-visible { background: rgba(128, 128, 128, .18); }
     #signOnSettings .so-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
@@ -15,7 +23,7 @@
     #signOnSettings .so-head .so-face { width: 4.5em; height: 4.5em; }
     #signOnSettings .so-actions { flex-wrap: wrap; margin-top: 1em; }
     #signOnSettings .so-actions > * { margin: 0; }
-    @media (max-width: 40em) { #signOnSettings .so-look { grid-template-columns: 1fr 5em; } #signOnSettings .so-look > :first-child { grid-column: 1 / -1; } }
+    @media (max-width: 40em) { #signOnSettings .so-look { grid-template-columns: 1fr; } }
   </style>
   <div data-role="content">
     <div class="content-primary">
@@ -36,14 +44,30 @@
         <div class="inputContainer"><input is="emby-input" id="soClient" type="text" required label="Client ID" autocomplete="off" /></div>
         <div class="inputContainer"><input is="emby-input" id="soSecret" type="password" required label="Client Secret" autocomplete="new-password" /></div>
 
-        <h2 class="sectionTitle">Button</h2>
+        <h2 class="sectionTitle">Style</h2>
+        <div id="soStyle">
+        <div class="so-preview" id="soPreview" aria-label="Preview"></div>
         <div class="so-look">
           <div class="inputContainer"><input is="emby-input" id="soText" type="text" required maxlength="60" label="Text" /></div>
-          <div class="inputContainer">
-            <input is="emby-input" id="soIcon" type="text" label="Icon" />
-            <div class="fieldDescription">The name of a Material icon, or a link to an image.</div>
+          <div class="inputContainer so-picker">
+            <div class="inputLabel">Icon</div>
+            <button type="button" id="soPick" class="emby-input" aria-label="Icon" aria-haspopup="listbox" aria-expanded="false"></button>
+            <div class="so-icons hide" id="soIcons">
+              <input type="search" class="emby-input" id="soFind" placeholder="Search" aria-label="Search icons" autocomplete="off" />
+              <div class="so-options" id="soOptions" role="listbox" aria-label="Icons"></div>
+            </div>
+            <input type="hidden" id="soIcon" />
           </div>
           <div class="inputContainer"><label class="inputLabel" for="soColor">Color</label><input id="soColor" type="color" /></div>
+          <div class="selectContainer"><select is="emby-select" id="soFill" label="Fill"><option>Solid</option><option>Outline</option></select></div>
+          <div class="selectContainer"><select is="emby-select" id="soCorners" label="Corners"><option>Square</option><option>Rounded</option><option>Pill</option></select></div>
+          <div class="selectContainer"><select is="emby-select" id="soPosition" label="Position"><option value="Above">Above Password Sign-In</option><option value="Below">Below Password Sign-In</option></select></div>
+        </div>
+        <div class="inputContainer hide" id="soImageBox"><input is="emby-input" id="soImage" type="url" label="Image Link" /></div>
+        <div class="checkboxContainer checkboxContainer-withDescription">
+          <label><input is="emby-checkbox" type="checkbox" id="soHidePassword" /><span>Hide Password Sign-In</span></label>
+          <div class="fieldDescription checkboxFieldDescription">People can still open it with a Use a Password button.</div>
+        </div>
         </div>
 
         <h2 class="sectionTitle">New Members</h2>
@@ -69,6 +93,13 @@
         <div class="selectContainer">
           <select is="emby-select" id="soAccount" label="Account"></select>
           <div class="fieldDescription">The Jellyfin account they sign in to.</div>
+        </div>
+        <div class="hide" id="soChange">
+          <div class="checkboxContainer checkboxContainer-withDescription" id="soMergeBox">
+            <label><input is="emby-checkbox" type="checkbox" id="soMerge" /><span></span></label>
+            <div class="fieldDescription checkboxFieldDescription"></div>
+          </div>
+          <button is="emby-button" type="button" class="raised" id="soMove" style="margin: 0 0 2em"><span></span></button>
         </div>
         <div class="checkboxContainer checkboxContainer-withDescription" id="soDisable">
           <label><input is="emby-checkbox" type="checkbox" id="soDisabled" /><span>Disable Account</span></label>

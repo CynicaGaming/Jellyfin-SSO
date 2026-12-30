@@ -9,6 +9,14 @@
     "imageUrl": "https://raw.githubusercontent.com/CynicaGaming/Jellyfin-SSO/main/images/plugin.png",
     "versions": [
       {
+        "version": "1.4.0.0",
+        "changelog": "Style: pick from every Material icon, with a preview, fill, corners and position. Accounts can be merged, with their watch history.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://raw.githubusercontent.com/CynicaGaming/Jellyfin-SSO/main/releases/jellyfin-sso_1.4.0.0.zip",
+        "checksum": "5e1ba35301bdc3a8868b7fd072897f57",
+        "timestamp": "2026-12-30T20:29:20Z"
+      },
+      {
         "version": "1.3.0.0",
         "changelog": "Click a connected account to change its libraries and permissions, disable it, or disconnect it.",
         "targetAbi": "12.0.0.0",

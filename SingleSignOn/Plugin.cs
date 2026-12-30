@@ -23,6 +23,17 @@ public class PluginConfiguration : BasePluginConfiguration
     /// <summary>The name of a Material icon, or a link to a picture.</summary>
     public string ButtonIcon { get; set; } = "key";
 
+    /// <summary>Solid or Outline.</summary>
+    public string ButtonFill { get; set; } = "Solid";
+
+    /// <summary>Square, Rounded or Pill.</summary>
+    public string ButtonCorners { get; set; } = "Rounded";
+
+    /// <summary>Above or Below the password form.</summary>
+    public string ButtonPosition { get; set; } = "Below";
+
+    public bool HidePassword { get; set; }
+
     public bool CreateAccounts { get; set; }
 
     // What new accounts can do. Off until libraries are picked, so that nobody sees more than was meant.

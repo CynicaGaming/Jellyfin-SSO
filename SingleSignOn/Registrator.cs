@@ -18,6 +18,7 @@ public class Registrator : IPluginServiceRegistrator
         services.AddSingleton<Sessions>();
         services.AddSingleton<Members>();
         services.AddSingleton<Pictures>();
+        services.AddSingleton<Merger>();
         services.AddSingleton<IStartupFilter, AddScript>();
     }
 

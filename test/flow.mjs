@@ -133,6 +133,42 @@ test('an administrator changes which account someone signs in to', async () => {
   assert.equal((await move(other.Id, Id)).status, 409, 'an account belongs to one person');
 });
 
+test('merging moves everything to the other account, and deletes the one they leave', async () => {
+  const [name, old] = [unique('fresh'), unique('before')];
+  const to = await newUser(old);
+  await as(`/Users/${to.Id}/Policy`, { method: 'POST', body: { ...to.Policy, EnableContentDownloading: false } });
+  const { Id: from } = (await enter((await arrive({ sub: name, preferred_username: name })).cookie)).body.User;
+  const other = await newUser(unique('friend'));
+  // Playlists are titles too, so this needs no library.
+  const list = async (UserId, more) => (await as('/Playlists', { method: 'POST', body: { Name: unique('list'), UserId, MediaType: 'Video', ...more } })).body.Id;
+  const [both, mine] = [await list(other.Id, { IsPublic: true }), await list(other.Id, { IsPublic: true })];
+  const write = (user, item, body) => as(`/UserItems/${item}/UserData?userId=${user}`, { method: 'POST', body });
+  const read = async (item) => (await as(`/UserItems/${item}/UserData?userId=${to.Id}`)).body;
+  await write(to.Id, both, { Played: true, PlayCount: 2, PlaybackPositionTicks: 5, IsFavorite: false, LastPlayedDate: '2026-01-01T00:00:00Z' });
+  await write(from, both, { Played: false, PlayCount: 1, PlaybackPositionTicks: 77, IsFavorite: true, LastPlayedDate: '2026-02-01T00:00:00Z' });
+  await write(from, mine, { Played: true, PlayCount: 3 });
+  const [owned, shared] = [await list(from, { IsPublic: false }), await list(other.Id, { IsPublic: false, Users: [{ UserId: from, CanEdit: true }, { UserId: to.Id, CanEdit: false }] })];
+
+  const merge = (user, next) => as(`/SignOn/Accounts/${user}?merge=true`, { method: 'PUT', body: next });
+  assert.deepEqual((await Promise.all([merge(from, to.Id), merge(from, to.Id)])).map((r) => r.status).sort(), [204, 404], 'twice at once is once');
+  const now = await read(both);
+  assert.deepEqual([now.Played, now.PlayCount, now.PlaybackPositionTicks, now.IsFavorite, now.LastPlayedDate.slice(0, 10)], [true, 3, 77, true, '2026-02-01']);
+  assert.deepEqual([(await read(mine)).Played, (await read(mine)).PlayCount], [true, 3]);
+  const lists = (await as(`/Items?userId=${to.Id}&recursive=true&includeItemTypes=Playlist`)).body.Items.map((i) => i.Id);
+  assert.ok(lists.includes(owned) && lists.includes(shared), 'their playlists, and the ones shared with them');
+  const owner = (await password(other.Name, 'pw')).body.AccessToken;
+  assert.deepEqual((await call(`/Playlists/${shared}/Users`, { token: owner })).body, [{ UserId: to.Id, CanEdit: true }]);
+  assert.equal(await userNamed(name), undefined, 'the one they leave is gone');
+  const { body } = await enter((await arrive({ sub: name })).cookie);
+  assert.deepEqual([body.User.Id, body.User.Policy.EnableContentDownloading], [to.Id, false], 'the other keeps its permissions');
+
+  // Whoever is an administrator stays.
+  await as(`/Users/${to.Id}/Policy`, { method: 'POST', body: { ...to.Policy, IsAdministrator: true } });
+  assert.equal((await merge(to.Id, other.Id)).status, 409);
+  assert.ok(await userNamed(old));
+  await as(`/Users/${to.Id}/Policy`, { method: 'POST', body: to.Policy });
+});
+
 test('passwords can not be guessed forever', async () => {
   const { cookie } = await arrive({ sub: unique('guess'), preferred_username: ADMIN });
   const tries = [];

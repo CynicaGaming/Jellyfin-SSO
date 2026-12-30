@@ -1,5 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
+using Jellyfin.Data;
+using Jellyfin.Database.Implementations.Enums;
 using MediaBrowser.Common.Extensions;
 using MediaBrowser.Controller.Authentication;
 using MediaBrowser.Controller.Library;
@@ -17,7 +19,7 @@ namespace SingleSignOn;
 
 [ApiController]
 [Route("SignOn")]
-public class SignOnController(Provider provider, Sessions sessions, Members members, Pictures pictures, Accounts accounts, IUserManager users, ISessionManager jellyfin, IAuthorizationContext auth, ILogger<SignOnController> logger) : ControllerBase
+public class SignOnController(Provider provider, Sessions sessions, Members members, Pictures pictures, Merger merger, Accounts accounts, IUserManager users, ISessionManager jellyfin, IAuthorizationContext auth, ILogger<SignOnController> logger) : ControllerBase
 {
     private const int MaxTries = 5;
 
@@ -43,7 +45,7 @@ public class SignOnController(Provider provider, Sessions sessions, Members memb
     /// <summary>What the button looks like, or nothing until the plugin is set up.</summary>
     [HttpGet("Button")]
     public IActionResult Button() => Settings.IsReady()
-        ? Ok(new { text = Settings.ButtonText, color = Settings.ButtonColor, icon = Settings.ButtonIcon, url = Address + "/SignOn/Start" })
+        ? Ok(new { text = Settings.ButtonText, color = Settings.ButtonColor, icon = Settings.ButtonIcon, fill = Settings.ButtonFill, corners = Settings.ButtonCorners, position = Settings.ButtonPosition, hidePassword = Settings.HidePassword, url = Address + "/SignOn/Start" })
         : NoContent();
 
     [HttpGet("Start")]
@@ -171,15 +173,34 @@ public class SignOnController(Provider provider, Sessions sessions, Members memb
         return NoContent();
     }
 
-    /// <summary>Signs someone in to another account from now on, such as the one they had before.</summary>
+    private static readonly SemaphoreSlim _oneMove = new(1);
+
+    /// <summary>Signs someone in to another account from now on, such as the one they had before. Merging moves everything there, and deletes the one they leave.</summary>
     [HttpPut("Accounts/{userId}")]
     [Authorize(Policy = "RequiresElevation")]
-    public IActionResult Move(Guid userId, [FromBody] Guid to)
+    public async Task<IActionResult> Move(Guid userId, [FromBody] Guid to, [FromQuery] bool merge)
+    {
+        await _oneMove.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            return await MoveNow(userId, to, merge).ConfigureAwait(false);
+        }
+        finally
+        {
+            _oneMove.Release();
+        }
+    }
+
+    private async Task<IActionResult> MoveNow(Guid userId, Guid to, bool merge)
     {
         var all = accounts.All();
-        if (all.FirstOrDefault(a => a.UserId == userId) is not { } account || users.GetUserById(to) is null) return NotFound();
+        if (all.FirstOrDefault(a => a.UserId == userId) is not { } account || users.GetUserById(userId) is not { } old || users.GetUserById(to) is not { } next) return NotFound();
         if (all.Any(a => a.UserId == to)) return Conflict();
+        // Never deletes an administrator, who may be the only one, or whoever is asking.
+        if (merge && old.HasPermission(PermissionKind.IsAdministrator)) return Conflict();
+        if (merge) await merger.Move(old, next).ConfigureAwait(false);
         accounts.Connect(account with { UserId = to, Picture = null });
+        if (merge) await users.DeleteUserAsync(old.Id).ConfigureAwait(false);
         return NoContent();
     }
 

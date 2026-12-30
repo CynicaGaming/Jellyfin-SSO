@@ -13,6 +13,8 @@
     .signon-button { display: flex !important; align-items: center; justify-content: center; gap: .6em; box-sizing: border-box; width: 100%; margin: .35em 0 !important; padding: .95em 1em; border: 0; border-radius: .3em; font: inherit; font-weight: 600; line-height: 1.35; cursor: pointer; text-decoration: none; transition: filter .15s; }
     .signon-button:hover { filter: brightness(1.12); }
     .signon-button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+    .readOnlyContent.signon-top { margin: 1em auto 0 !important; }
+    html:not(.layout-tv) .signon-only :is(.manualLoginForm, .visualLoginForm, .btnManual, .btnForgotPassword), .layout-tv .signon-top, .layout-tv .signon-password { display: none !important; }
     .signon-button[disabled] { opacity: .6; cursor: default; }
     .signon-button .material-icons { font-size: 1.4em; }
     .signon-button img { width: 1.4em; height: 1.4em; object-fit: contain; }
@@ -44,6 +46,18 @@
     ? make('img', { src: icon, alt: '' })
     : make('span', { className: `material-icons ${icon.replace(/[^a-z0-9_]/g, '')}`, ariaHidden: 'true' }));
 
+  const RADIUS = { Square: '0', Rounded: '.3em', Pill: '3em' };
+  /** The button, here and in the preview of the settings. */
+  function draw(look) {
+    const color = /^#[0-9a-f]{6}$/i.test(look.color) ? look.color : '#5865f2';
+    const button = make('a', { className: 'signon-button' }, look.icon ? iconOf(look.icon) : '', make('span', {}, look.text));
+    if (look.url) button.href = look.url;
+    button.style.cssText = look.fill === 'Outline' ? `color: ${color}; box-shadow: inset 0 0 0 2px ${color}` : `background: ${color}; color: ${textOn(color)}`;
+    button.style.borderRadius = RADIUS[look.corners] ?? RADIUS.Rounded;
+    return button;
+  }
+  window.JellyfinSSO = { draw };
+
   /** Told once: what came back in the address is removed right away. */
   const outcome = () => {
     const url = new URL(location.href);
@@ -63,13 +77,23 @@
       look = undefined;
       return;
     }
-    const content = page.querySelector('.readOnlyContent');
+    const content = page.querySelector('.readOnlyContent:not(.signon-top)');
     if (!content) return;
-    page.querySelectorAll('.signon-button, .signon-note').forEach((old) => old.remove());
-    const color = /^#[0-9a-f]{6}$/i.test(look.color) ? look.color : '#5865f2';
-    const button = make('a', { className: 'signon-button', href: look.url }, look.icon ? iconOf(look.icon) : '', make('span', {}, look.text));
-    button.style.cssText = `background: ${color}; color: ${textOn(color)}`;
-    content.prepend(button);
+    page.querySelectorAll('.signon-top, .signon-button, .signon-note, .signon-password').forEach((old) => old.remove());
+    const button = draw(look);
+    page.classList.toggle('signon-only', look.hidePassword);
+    if (look.hidePassword) {
+      const back = make('button', { type: 'button', className: 'raised cancel block emby-button signon-password' }, 'Use a Password');
+      back.addEventListener('click', () => {
+        page.classList.remove('signon-only');
+        back.remove();
+      });
+      content.prepend(button, back);
+    } else if (look.position === 'Above') {
+      page.firstElementChild.prepend(make('div', { className: 'readOnlyContent signon-top' }, button, make('div', { className: 'signon-or' }, 'or')));
+    } else {
+      content.prepend(button);
+    }
     if (how === 'done') return enter(page);
     if (MESSAGES[how]) button.before(note(MESSAGES[how], true));
   }

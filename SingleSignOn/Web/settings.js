@@ -5,7 +5,7 @@ export default function (view, params) {
   const api = window.ApiClient;
   const { Dashboard } = window;
   const page = (user) => `configurationpage?name=SingleSignOn${user ? `&user=${user}` : ''}`;
-  const FIELDS = { soAddress: 'ServerAddress', soIssuer: 'IssuerUrl', soClient: 'ClientId', soSecret: 'ClientSecret', soText: 'ButtonText', soIcon: 'ButtonIcon', soColor: 'ButtonColor' };
+  const FIELDS = { soAddress: 'ServerAddress', soIssuer: 'IssuerUrl', soClient: 'ClientId', soSecret: 'ClientSecret', soText: 'ButtonText', soIcon: 'ButtonIcon', soColor: 'ButtonColor', soFill: 'ButtonFill', soCorners: 'ButtonCorners', soPosition: 'ButtonPosition' };
   // As in Jellyfin's own user settings.
   const PERMISSIONS = { EnableRemoteAccess: 'Remote Access', EnableContentDownloading: 'Downloads', EnableVideoPlaybackTranscoding: 'Video Transcoding', EnableSyncPlay: 'SyncPlay', EnableSharedDeviceControl: 'Control Shared Devices', EnableLiveTvAccess: 'Live TV', EnableLiveTvManagement: 'Manage Live TV Recordings', EnableCollectionManagement: 'Manage Collections', EnableSubtitleManagement: 'Manage Subtitles', EnableContentDeletion: 'Delete Media' };
 
@@ -14,6 +14,83 @@ export default function (view, params) {
   const drawNew = () => {
     $('soNew').classList.toggle('hide', !$('soCreate').checked);
   };
+
+  // ---------- The icon ----------
+
+  const isImage = (icon) => /^(https?:|data:image\/)/.test(icon);
+  const nameOf = (icon) => icon.split('_').filter(Boolean).map((word) => word[0].toUpperCase() + word.slice(1)).join(' ');
+  /** Every Material icon that this version of Jellyfin comes with, from its own styles. */
+  const getIcons = () => {
+    const found = new Set();
+    for (const sheet of document.styleSheets) {
+      try {
+        for (const { selectorText } of sheet.cssRules) for (const [, name] of selectorText?.matchAll(/\.material-icons\.(\w+)::?before/g) ?? []) found.add(name);
+      } catch {
+        // A theme from another website, which can't be read.
+      }
+    }
+    return [...found].sort();
+  };
+  const face = (icon) => {
+    const element = document.createElement('span');
+    element.className = `material-icons ${icon}`;
+    element.setAttribute('aria-hidden', 'true');
+    return element;
+  };
+  const label = (text) => Object.assign(document.createElement('span'), { textContent: text });
+  const drawPreview = () => {
+    // From login.js, so that it is the real one.
+    $('soPreview').replaceChildren(window.JellyfinSSO?.draw({ text: $('soText').value, icon: $('soIcon').value, color: $('soColor').value, fill: $('soFill').value, corners: $('soCorners').value }) ?? '');
+    $('soPosition').disabled = $('soHidePassword').checked;
+  };
+  /** An icon's name, a link to an image, or nothing. */
+  function pick(icon, hasImage = isImage(icon)) {
+    $('soIcon').value = icon;
+    $('soImageBox').classList.toggle('hide', !hasImage);
+    $('soImage').required = hasImage;
+    if (hasImage) $('soImage').value = icon;
+    $('soPick').replaceChildren(face(hasImage ? 'image' : icon || 'block'), label(hasImage ? 'Custom Image' : icon ? nameOf(icon) : 'No Icon'), face('arrow_drop_down'));
+    drawPreview();
+  }
+  function openIcons(isOpen) {
+    $('soIcons').classList.toggle('hide', !isOpen);
+    $('soPick').setAttribute('aria-expanded', isOpen);
+    if (!isOpen) return;
+    const now = $('soImageBox').classList.contains('hide') ? $('soIcon').value : 'image:';
+    if (!$('soOptions').childElementCount) {
+      $('soOptions').append(...[['', 'No Icon', 'block'], ['image:', 'Custom Image', 'image'], ...getIcons().map((icon) => [icon, nameOf(icon), icon])].map(([value, name, icon]) => {
+        const option = Object.assign(document.createElement('button'), { type: 'button', value });
+        option.setAttribute('role', 'option');
+        option.append(face(icon), label(name));
+        return option;
+      }));
+    }
+    $('soFind').value = '';
+    find();
+    for (const option of $('soOptions').children) option.setAttribute('aria-selected', option.value === now);
+    $('soFind').focus();
+    $('soOptions').querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest' });
+  }
+  const find = () => {
+    const words = $('soFind').value.toLowerCase().split(/[\s_]+/);
+    for (const option of $('soOptions').children) option.classList.toggle('hide', !words.every((word) => option.lastChild.textContent.toLowerCase().includes(word)));
+  };
+  function iconKeys(event) {
+    const shown = [...$('soOptions').querySelectorAll('button:not(.hide)')];
+    const at = shown.indexOf(document.activeElement);
+    if (event.key === 'Escape') {
+      openIcons(false);
+      $('soPick').focus();
+    } else if (event.key === 'ArrowDown') shown[at + 1]?.focus();
+    else if (event.key === 'ArrowUp') (shown[at - 1] ?? $('soFind')).focus();
+    else if (event.key === 'Enter' && at < 0) shown[0]?.click();
+    else return;
+    event.preventDefault();
+    event.stopPropagation();
+  }
+
+  // ---------- Libraries, permissions and people ----------
+
   /** One switch per entry of [value, name, whether it is on]. */
   const drawSwitches = (box, entries) => box.replaceChildren(...entries.map(([value, name, checked]) => {
     const row = document.createElement('label');
@@ -81,6 +158,9 @@ export default function (view, params) {
     const taken = people.map(({ UserId }) => UserId);
     $('soAccount').replaceChildren(...users.filter(({ Id }) => Id === user.Id || !taken.includes(Id)).map(({ Id, Name }) => new Option(Name, Id)));
     $('soAccount').value = user.Id;
+    $('soChange').classList.add('hide');
+    $('soMerge').checked = false;
+    $('soMergeBox').classList.toggle('hide', user.Policy.IsAdministrator); // An administrator is never deleted here.
     $('soDisabled').checked = user.Policy.IsDisabled;
     $('soDisable').classList.toggle('hide', user.Policy.IsAdministrator); // Jellyfin refuses it.
     $('soMore').href = `#/dashboard/users/${user.Id}/profile`;
@@ -93,14 +173,32 @@ export default function (view, params) {
   };
   const nameNow = () => view.querySelector('.so-head h1').textContent;
   const change = (title, text, request, next) => Dashboard.confirm(text, title, async (isSure) => {
-    if (!isSure) return void ($('soAccount').value = params.user);
+    if (!isSure) return;
+    Dashboard.showLoadingMsg();
     try {
       await api.ajax({ url: api.getUrl(`SignOn/Accounts/${params.user}`), ...request });
+      Dashboard.hideLoadingMsg();
       Dashboard.navigate(page(next));
     } catch {
       refused();
     }
   });
+
+  const nextName = () => $('soAccount').selectedOptions[0].text;
+  function drawChange() {
+    $('soChange').classList.toggle('hide', $('soAccount').value === params.user);
+    $('soMergeBox').querySelector('span').textContent = `Merge ${nameNow()} into ${nextName()}`;
+    $('soMergeBox').querySelector('.fieldDescription').textContent = `Moves watch history, favorites, ratings and playlists. ${nextName()} keeps its own permissions and password, and ${nameNow()} is deleted.`;
+    $('soMove').querySelector('span').textContent = $('soMerge').checked ? 'Merge Accounts' : 'Change Account';
+  }
+  function moveAccount() {
+    const [next, merge] = [$('soAccount').value, $('soMerge').checked];
+    change(
+      merge ? 'Merge Accounts?' : 'Change Account?',
+      merge ? `Everything moves to ${nextName()}, and ${nameNow()} is deleted. This can't be undone.` : `They sign in to ${nextName()} from now on. The account ${nameNow()} stays until you delete it under Users.`,
+      { type: 'PUT', url: api.getUrl(`SignOn/Accounts/${params.user}`, { merge }), data: JSON.stringify(next), contentType: 'application/json' }, next,
+    );
+  }
 
   async function savePerson(event) {
     event.preventDefault();
@@ -128,6 +226,8 @@ export default function (view, params) {
       // Right for whoever opens this page the way everyone else does.
       if (!settings.ServerAddress) $('soAddress').value = location.href.split('/web/')[0];
       $('soCreate').checked = settings.CreateAccounts;
+      $('soHidePassword').checked = settings.HidePassword;
+      pick(settings.ButtonIcon);
       drawRedirect();
       drawNew();
       await Promise.all([drawAccess($('soNew').querySelector('.so-access'), settings), drawPeople()]);
@@ -150,15 +250,32 @@ export default function (view, params) {
     for (const [id, key] of Object.entries(FIELDS)) settings[key] = $(id).value.trim();
     settings.ServerAddress = address();
     settings.CreateAccounts = $('soCreate').checked;
+    settings.HidePassword = $('soHidePassword').checked;
     Object.assign(settings, readAccess($('soNew').querySelector('.so-access')));
     Dashboard.processPluginConfigurationUpdateResult(await api.updatePluginConfiguration(ID, settings));
   }
 
   $('soSettings').addEventListener('submit', save);
   $('soPerson').addEventListener('submit', savePerson);
-  $('soAccount').addEventListener('change', ({ target }) => change('Change Account?', `They sign in to ${target.selectedOptions[0].text} from now on. The account ${nameNow()} stays until you delete it under Users.`, { type: 'PUT', data: JSON.stringify(target.value), contentType: 'application/json' }, target.value));
+  $('soAccount').addEventListener('change', drawChange);
+  $('soMerge').addEventListener('change', drawChange);
+  $('soMove').addEventListener('click', moveAccount);
   $('soDisconnect').addEventListener('click', () => change('Disconnect Account?', `${nameNow()} keeps their account. To connect it again, they need its password, which you can set under Users.`, { type: 'DELETE' }));
   $('soAddress').addEventListener('input', drawRedirect);
+  $('soStyle').addEventListener('input', drawPreview);
+  $('soImage').addEventListener('input', () => pick($('soImage').value.trim(), true));
+  $('soPick').addEventListener('click', () => openIcons($('soIcons').classList.contains('hide')));
+  $('soFind').addEventListener('input', find);
+  $('soIcons').addEventListener('keydown', iconKeys);
+  $('soOptions').addEventListener('click', ({ target }) => {
+    const option = target.closest('button');
+    if (!option) return;
+    if (option.value === 'image:') pick($('soImage').value, true);
+    else pick(option.value);
+    openIcons(false);
+    $('soPick').focus();
+  });
+  view.querySelector('.so-picker').addEventListener('focusout', ({ relatedTarget, currentTarget }) => currentTarget.contains(relatedTarget) || openIcons(false));
   $('soCreate').addEventListener('change', drawNew);
   $('soCopy').addEventListener('click', () => navigator.clipboard.writeText($('soRedirect').textContent).then(() => Dashboard.alert('Copied')));
   view.addEventListener('viewshow', load);
