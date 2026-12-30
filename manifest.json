@@ -1,12 +1,21 @@
 [
   {
     "guid": "6f0f2c0e-7d0b-4b52-9a55-2d3f6c1c8a7e",
-    "name": "Single Sign-On",
+    "name": "Jellyfin SSO",
     "description": "Adds a sign-in button for any OpenID Connect provider to the sign-in page. Members connect the account they already have, or create a new one.",
     "overview": "A sign-in button for any OpenID Connect provider.",
     "owner": "CynicaGaming",
     "category": "Authentication",
+    "imageUrl": "https://raw.githubusercontent.com/CynicaGaming/Jellyfin-SSO/main/images/plugin.png",
     "versions": [
+      {
+        "version": "1.1.0.0",
+        "changelog": "Renamed to Jellyfin SSO, with an image. Accounts are created without asking. You pick the libraries and permissions of new accounts, and can change who signs in to which account.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://raw.githubusercontent.com/CynicaGaming/Jellyfin-SSO/main/releases/jellyfin-sso_1.1.0.0.zip",
+        "checksum": "7e820245bbe495eef159d25f44f35faf",
+        "timestamp": "2026-12-30T19:38:02Z"
+      },
       {
         "version": "1.0.0.0",
         "changelog": "First version.",

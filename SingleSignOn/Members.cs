@@ -44,21 +44,27 @@ public partial class Members(IUserManager users, INetworkManager network, Accoun
         return user;
     }
 
-    public async Task<User> Create(Person person, string templateId)
+    public async Task<User> Create(Person person, PluginConfiguration settings)
     {
         var user = await users.CreateUserAsync(FreeName(person.Name)).ConfigureAwait(false);
         try
         {
             // Without a password, anyone could sign in by name alone.
             await users.ChangePassword(user.Id, Convert.ToHexString(RandomNumberGenerator.GetBytes(32))).ConfigureAwait(false);
-            if (Guid.TryParse(templateId, out var id) && users.GetUserById(id) is { } template)
-            {
-                var policy = users.GetUserDto(template).Policy;
-                policy.IsAdministrator = false;
-                policy.IsDisabled = false;
-                policy.InvalidLoginAttemptCount = 0;
-                await users.UpdatePolicyAsync(user.Id, policy).ConfigureAwait(false);
-            }
+            var policy = users.GetUserDto(user).Policy;
+            policy.EnableAllFolders = settings.EnableAllFolders;
+            policy.EnabledFolders = settings.EnableAllFolders ? [] : settings.EnabledFolders;
+            policy.EnableRemoteAccess = settings.EnableRemoteAccess;
+            policy.EnableContentDownloading = settings.EnableContentDownloading;
+            policy.EnableVideoPlaybackTranscoding = settings.EnableVideoPlaybackTranscoding;
+            policy.SyncPlayAccess = settings.EnableSyncPlay ? SyncPlayUserAccessType.CreateAndJoinGroups : SyncPlayUserAccessType.None;
+            policy.EnableSharedDeviceControl = settings.EnableSharedDeviceControl;
+            policy.EnableLiveTvAccess = settings.EnableLiveTvAccess;
+            policy.EnableLiveTvManagement = settings.EnableLiveTvManagement;
+            policy.EnableCollectionManagement = settings.EnableCollectionManagement;
+            policy.EnableSubtitleManagement = settings.EnableSubtitleManagement;
+            policy.EnableContentDeletion = settings.EnableContentDeletion;
+            await users.UpdatePolicyAsync(user.Id, policy).ConfigureAwait(false);
 
             accounts.Connect(new(person.Issuer, person.Subject, user.Id, person.Name));
         }
@@ -75,12 +81,20 @@ public partial class Members(IUserManager users, INetworkManager network, Accoun
     /// <summary>What their account would be called: an existing one is never taken over by name.</summary>
     public string FreeName(string wanted)
     {
-        var name = NotAllowed().Replace(wanted, string.Empty).Trim().Trim('.');
-        if (name.Length == 0) name = "member";
-        if (name.Length > 60) name = name[..60].Trim();
+        var name = Clean(wanted);
         var free = name;
         for (var i = 2; users.GetUserByName(free) is not null; i++) free = $"{name}-{i}";
         return free;
+    }
+
+    /// <summary>Whether someone here already has their name. It may be them, so they are asked.</summary>
+    public bool IsTaken(string wanted) => users.GetUserByName(Clean(wanted)) is not null;
+
+    private static string Clean(string wanted)
+    {
+        var name = NotAllowed().Replace(wanted, string.Empty).Trim().Trim('.').Trim();
+        if (name.Length > 60) name = name[..60].Trim();
+        return name.Length == 0 ? "member" : name;
     }
 
     [GeneratedRegex(@"[^\w \-'._@+]")]

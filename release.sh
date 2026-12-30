@@ -4,10 +4,10 @@
 set -e
 cd "$(dirname "$0")"
 version=$(sed -n 's/.*<Version>\(.*\)<\/Version>.*/\1/p' SingleSignOn/SingleSignOn.csproj)
-file="releases/single-sign-on_$version.zip"
+file="releases/jellyfin-sso_$version.zip"
 [ ! -e "$file" ] || { echo "$version is already released"; exit 1; }
 ./build.sh
-cp "dist/single-sign-on_$version.zip" "$file"
+cp "dist/jellyfin-sso_$version.zip" "$file"
 python3 - "$version" "$file" "$1" <<'P'
 import datetime, hashlib, json, sys
 version, file, changes = sys.argv[1:]

@@ -25,8 +25,31 @@ public class PluginConfiguration : BasePluginConfiguration
 
     public bool CreateAccounts { get; set; }
 
-    /// <summary>Whose permissions new accounts start with. Empty: Jellyfin's own defaults.</summary>
-    public string TemplateUserId { get; set; } = string.Empty;
+    // What new accounts can do. Off until libraries are picked, so that nobody sees more than was meant.
+    public bool EnableAllFolders { get; set; }
+
+    public Guid[] EnabledFolders { get; set; } = [];
+
+    // The rest starts as Jellyfin's own defaults, and is named the same.
+    public bool EnableRemoteAccess { get; set; } = true;
+
+    public bool EnableContentDownloading { get; set; } = true;
+
+    public bool EnableVideoPlaybackTranscoding { get; set; } = true;
+
+    public bool EnableSyncPlay { get; set; } = true;
+
+    public bool EnableSharedDeviceControl { get; set; } = true;
+
+    public bool EnableLiveTvAccess { get; set; } = true;
+
+    public bool EnableLiveTvManagement { get; set; }
+
+    public bool EnableCollectionManagement { get; set; }
+
+    public bool EnableSubtitleManagement { get; set; }
+
+    public bool EnableContentDeletion { get; set; }
 
     public bool IsReady() => ServerAddress.Length > 0 && IssuerUrl.Length > 0 && ClientId.Length > 0 && ClientSecret.Length > 0;
 }
@@ -37,7 +60,7 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
 
     public static Plugin Instance { get; private set; } = null!;
 
-    public override string Name => "Single Sign-On";
+    public override string Name => "Jellyfin SSO";
 
     public override string Description => "Adds a sign-in button for any OpenID Connect provider.";
 

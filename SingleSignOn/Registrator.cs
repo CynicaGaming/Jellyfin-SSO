@@ -12,11 +12,26 @@ public class Registrator : IPluginServiceRegistrator
 {
     public void RegisterServices(IServiceCollection services, IServerApplicationHost host)
     {
+        RemoveOldName(Path.GetDirectoryName(typeof(Plugin).Assembly.Location)!);
         services.AddSingleton<Accounts>();
         services.AddSingleton<Provider>();
         services.AddSingleton<Sessions>();
         services.AddSingleton<Members>();
         services.AddSingleton<IStartupFilter, AddScript>();
+    }
+
+    /// <summary>Version 1.0 had another name, and so another folder, which Jellyfin would load next to this one.</summary>
+    private static void RemoveOldName(string folder)
+    {
+        var old = Path.Combine(Path.GetDirectoryName(folder)!, "Single Sign-On_1.0.0.0");
+        try
+        {
+            if (Directory.Exists(old) && old != folder) Directory.Delete(old, true);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            Console.Error.WriteLine($"Jellyfin SSO: delete {old} and restart Jellyfin. {error.Message}");
+        }
     }
 }
 

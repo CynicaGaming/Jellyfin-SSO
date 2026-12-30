@@ -21,7 +21,10 @@
     .signon-note[role=alert] { padding: .8em 1em; border-radius: .3em; background: rgba(200, 60, 60, .25); opacity: 1; }
     .signon-or { display: flex; align-items: center; gap: 1em; margin: 1.6em 0; opacity: .7; }
     .signon-or::before, .signon-or::after { content: ''; flex: 1; height: 1px; background: currentColor; opacity: .35; }
-    .signon-panel { max-width: 27em; margin: 0 auto; }
+    .signon-panel { box-sizing: border-box; width: 100%; max-width: 27em; margin: 0 auto; }
+    /* Themes give the forms on this page a size of their own. */
+    .signon-panel form, .signon-panel .inputContainer, .signon-panel button.block { box-sizing: border-box !important; width: 100% !important; max-width: none !important; margin-left: 0 !important; margin-right: 0 !important; }
+    .signon-panel form { padding: 0 !important; }
     .signon-panel h1 { margin: 1em 0 .4em; text-align: center; overflow-wrap: anywhere; }
     .signon-busy .manualLoginForm, .signon-busy .visualLoginForm, .signon-busy .readOnlyContent { display: none !important; }
     .layout-tv .signon-button { display: none !important; }`;
@@ -114,37 +117,38 @@
     password.focus();
   }
 
-  /** The first time only: a new account, or the one they already have. */
+  /** Only when it isn't clear which account: one with their name exists, or new ones can't be created. */
   function ask(page, panel, { name, canCreate }) {
     const go = (choice) => {
       panel.querySelectorAll('button').forEach((button) => (button.disabled = true));
       enter(page, choice);
     };
-    panel.replaceChildren();
     // Jellyfin's own fields only become what they are when they come from HTML.
     panel.innerHTML = `
-      <h1>Welcome</h1>
-      <div class="signon-new">
-        <p class="signon-note"></p>
-        <button is="emby-button" type="button" class="raised button-submit block"><span>Create Account</span></button>
-        <div class="signon-or">or</div>
-      </div>
+      <h1>Connect Your Account</h1>
       <form>
-        <p class="signon-note">Connect an account you already have here. You only need its password this once.</p>
+        <p class="signon-note"></p>
         <div class="inputContainer"><input is="emby-input" type="text" required label="Username" autocomplete="username" autocapitalize="off" /></div>
         <div class="inputContainer"><input is="emby-input" type="password" label="Password" autocomplete="current-password" /></div>
-        <button is="emby-button" type="submit" class="raised block"><span>Connect Account</span></button>
+        <button is="emby-button" type="submit" class="raised button-submit block"><span>Connect Account</span></button>
+        <div class="signon-new">
+          <div class="signon-or">or</div>
+          <button is="emby-button" type="button" class="raised block"><span></span></button>
+        </div>
         <button is="emby-button" type="button" class="raised cancel block signon-cancel"><span>Cancel</span></button>
       </form>`;
     const fresh = panel.querySelector('.signon-new');
+    const [username, password] = panel.querySelectorAll('input');
     if (canCreate) {
-      fresh.querySelector('p').textContent = `Your username will be ${name}.`;
+      // The free name is theirs with a number.
+      username.value = name.replace(/-\d+$/, '');
+      panel.querySelector('p').textContent = `The username ${username.value} is taken. If it's yours, enter its password this once.`;
+      fresh.querySelector('span').textContent = `Create ${name} Instead`;
       fresh.querySelector('button').addEventListener('click', () => go({ Action: 'create' }));
     } else {
+      panel.querySelector('p').textContent = 'Enter the username and password of your account here. You only need them this once.';
       fresh.remove();
-      panel.querySelector('[type=submit]').classList.add('button-submit');
     }
-    const [username, password] = panel.querySelectorAll('input');
     panel.querySelector('form').addEventListener('submit', (event) => {
       event.preventDefault();
       go({ Action: 'connect', Username: username.value, Password: password.value });

@@ -122,8 +122,8 @@ public class SignOnController(Provider provider, Sessions sessions, Members memb
             {
                 switch (choice.Action)
                 {
-                    case "create" when Settings.CreateAccounts:
-                        user = await members.Create(person, Settings.TemplateUserId).ConfigureAwait(false);
+                    case "create" or null when Settings.CreateAccounts && (choice.Action is not null || !members.IsTaken(person.Name)):
+                        user = await members.Create(person, Settings).ConfigureAwait(false);
                         break;
                     case "connect" when !string.IsNullOrWhiteSpace(choice.Username):
                         user = await members.Connect(person, choice.Username, choice.Password ?? string.Empty, address).ConfigureAwait(false);
@@ -167,6 +167,18 @@ public class SignOnController(Provider provider, Sessions sessions, Members memb
     public IActionResult Disconnect(Guid userId)
     {
         accounts.Disconnect(userId);
+        return NoContent();
+    }
+
+    /// <summary>Signs someone in to another account from now on, such as the one they had before.</summary>
+    [HttpPut("Accounts/{userId}")]
+    [Authorize(Policy = "RequiresElevation")]
+    public IActionResult Move(Guid userId, [FromBody] Guid to)
+    {
+        var all = accounts.All();
+        if (all.FirstOrDefault(a => a.UserId == userId) is not { } account || users.GetUserById(to) is null) return NotFound();
+        if (all.Any(a => a.UserId == to)) return Conflict();
+        accounts.Connect(account with { UserId = to });
         return NoContent();
     }
 

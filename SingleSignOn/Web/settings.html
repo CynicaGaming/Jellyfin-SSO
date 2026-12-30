@@ -4,16 +4,18 @@
     #signOnSettings .so-row code { flex: 1; min-width: 0; padding: .8em 1em; border-radius: .3em; background: rgba(128, 128, 128, .18); overflow-wrap: anywhere; }
     #signOnSettings .so-look { display: grid; grid-template-columns: 1fr 1fr 5em; gap: 0 1em; align-items: start; }
     #signOnSettings .so-look input[type=color] { width: 100%; height: 2.9em; padding: .2em; border: 0; border-radius: .2em; background: rgba(128, 128, 128, .18); cursor: pointer; }
+    #signOnSettings .so-list { padding: .5em 1em; margin: 0 0 1.8em; }
     #signOnSettings .so-people { margin: 0; padding: 0; list-style: none; }
     #signOnSettings .so-people li { display: flex; gap: 1em; align-items: center; padding: .4em 0; border-top: 1px solid rgba(128, 128, 128, .25); }
     #signOnSettings .so-people div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
     #signOnSettings .so-people small { display: block; opacity: .7; }
+    #signOnSettings .so-people .selectContainer { flex: 1; margin: 0; }
     @media (max-width: 40em) { #signOnSettings .so-look { grid-template-columns: 1fr 5em; } #signOnSettings .so-look > :first-child { grid-column: 1 / -1; } }
   </style>
   <div data-role="content">
     <div class="content-primary">
       <form>
-        <h1 class="sectionTitle">Single Sign-On</h1>
+        <h1 class="sectionTitle">Jellyfin SSO</h1>
 
         <h2 class="sectionTitle">Provider</h2>
         <div class="inputContainer">
@@ -42,17 +44,24 @@
         <h2 class="sectionTitle">New Members</h2>
         <div class="checkboxContainer checkboxContainer-withDescription">
           <label><input is="emby-checkbox" type="checkbox" id="soCreate" /><span>Create Accounts</span></label>
-          <div class="fieldDescription checkboxFieldDescription">Everyone your provider lets in can create an account. Otherwise, they can only connect one that exists.</div>
+          <div class="fieldDescription checkboxFieldDescription">Everyone your provider lets in gets an account the first time they sign in. Otherwise, they can only connect one that exists.</div>
         </div>
-        <div class="selectContainer" id="soTemplateBox">
-          <select is="emby-select" id="soTemplate" label="Copy Permissions From"></select>
-          <div class="fieldDescription">Library access and other permissions for new accounts. Never makes anyone an administrator.</div>
+        <div id="soNew">
+          <p class="fieldDescription">What new accounts can see and do. Change existing accounts under Users.</p>
+          <h3 class="checkboxListLabel">Library Access</h3>
+          <div class="checkboxList paperList so-list">
+            <label><input is="emby-checkbox" type="checkbox" id="soAll" /><span>All Libraries</span></label>
+            <div id="soLibraries"></div>
+          </div>
+          <h3 class="checkboxListLabel">Permissions</h3>
+          <div class="checkboxList paperList so-list" id="soPermissions"></div>
         </div>
 
         <button is="emby-button" type="submit" class="raised button-submit block"><span>Save</span></button>
       </form>
 
       <h2 class="sectionTitle" style="margin-top: 2em">Connected Accounts</h2>
+      <p class="fieldDescription">Who signs in to which account.</p>
       <ul class="so-people" id="soPeople"></ul>
     </div>
   </div>

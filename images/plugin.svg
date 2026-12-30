@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540">
+  <defs>
+    <linearGradient id="back" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1b2036"/><stop offset="1" stop-color="#0c0e18"/></linearGradient>
+    <linearGradient id="key" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffd98a"/><stop offset="1" stop-color="#ee9f3c"/></linearGradient>
+    <radialGradient id="light"><stop offset="0" stop-color="#f2b84b" stop-opacity=".22"/><stop offset="1" stop-color="#f2b84b" stop-opacity="0"/></radialGradient>
+  </defs>
+  <rect width="960" height="540" fill="url(#back)"/>
+  <circle cx="345" cy="270" r="330" fill="url(#light)"/>
+  <g fill="none" stroke="#fff" stroke-opacity=".05" stroke-width="2"><circle cx="345" cy="270" r="190"/><circle cx="345" cy="270" r="262"/><circle cx="345" cy="270" r="342"/><circle cx="345" cy="270" r="430"/></g>
+  <g fill="url(#key)">
+    <path fill-rule="evenodd" d="M345 142a128 128 0 0 1 123.500 94.500H726a33.500 33.500 0 0 1 33.500 33.500v78a20 20 0 0 1-20 20h-27a20 20 0 0 1-20-20v-44.500h-36V326a20 20 0 0 1-20 20h-27a20 20 0 0 1-20-20v-22.500H468.500A128 128 0 1 1 345 142Zm0 44a84 84 0 1 0 0 168 84 84 0 0 0 0-168Z"/>
+    <path d="M322 230.500c0-9.500 10.300-15.400 18.500-10.600l52.500 32.200c13.700 8.400 13.700 27.400 0 35.800l-52.500 32.200c-8.200 4.800-18.500-1.100-18.500-10.600Z"/>
+  </g>
+</svg>

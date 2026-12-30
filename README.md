@@ -1,18 +1,22 @@
-# Single Sign-On for Jellyfin
+# Jellyfin SSO
+
+<img src="images/plugin.png" alt="" width="480">
 
 Adds a sign-in button for any **OpenID Connect** provider to Jellyfin's sign-in page. Needs Jellyfin 12.
 
 ## Install
 
 1. In Jellyfin, open **Dashboard > Plugins** and add this repository: `https://raw.githubusercontent.com/CynicaGaming/Jellyfin-SSO/main/manifest.json`
-2. Install **Single Sign-On** and restart Jellyfin.
-3. Open **Dashboard > Single Sign-On**. Copy the **Redirect URL** to your provider, and enter the **Issuer URL**, **Client ID** and **Client Secret** it gives you.
+2. Install **Jellyfin SSO** and restart Jellyfin.
+3. Open **Dashboard > Jellyfin SSO**. Copy the **Redirect URL** to your provider, and enter the **Issuer URL**, **Client ID** and **Client Secret** it gives you.
 
 ## Accounts
 
-- The first time, people connect the account they already have with its password. If **Create Accounts** is on, they can create a new one instead.
+- With **Create Accounts** on, people get an account the first time they sign in. If their username is already taken, they are asked for its password, in case the account is theirs.
+- With it off, they connect the account they already have with its password.
+- Under **Connected Accounts**, you can change which account someone signs in to.
 - An account is recognized by the provider's permanent ID, never by a name. A new account whose name is taken gets a number.
-- New accounts get a long random password that nobody knows, so nobody can sign in by name alone. **Copy Permissions From** decides what they can see.
+- New accounts get a long random password that nobody knows, so nobody can sign in by name alone. Under **New Members** you pick their libraries and permissions. These apply when an account is created, and nobody becomes an administrator.
 - Disabled accounts, remote access and access schedules work as they do with a password.
 - Whoever loses access at the provider can't sign in again, but stays signed in on their devices until you sign them out in Jellyfin.
 

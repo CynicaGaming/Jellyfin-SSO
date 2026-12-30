@@ -52,7 +52,7 @@ const password = (Username, Pw) => call('/Users/AuthenticateByName', { method: '
 const admin = (await password(ADMIN, PASSWORD)).body.AccessToken;
 const as = (path, more) => call(path, { token: admin, ...more });
 const save = async (changes = {}) => {
-  const r = await as(`/Plugins/${ID}/Configuration`, { method: 'POST', body: { ServerAddress: J, IssuerUrl: issuer, ClientId: 'jelly', ClientSecret: SECRET, ButtonText: 'Sign In', ButtonColor: '#5865f2', ButtonIcon: 'key', CreateAccounts: true, TemplateUserId: '', ...changes } });
+  const r = await as(`/Plugins/${ID}/Configuration`, { method: 'POST', body: { ServerAddress: J, IssuerUrl: issuer, ClientId: 'jelly', ClientSecret: SECRET, ButtonText: 'Sign In', ButtonColor: '#5865f2', ButtonIcon: 'key', CreateAccounts: true, ...changes } });
   assert.equal(r.status, 204);
 };
 const userNamed = async (name) => (await as('/Users')).body.find((u) => u.Name === name);
@@ -79,9 +79,7 @@ test('a new member creates an account, and gets back into it even after a rename
   const name = unique('mia');
   const first = await arrive({ sub: name, preferred_username: name });
   assert.equal(first.how, 'done');
-  const question = await enter(first.cookie);
-  assert.deepEqual([question.status, question.body], [409, { name, canCreate: true }]);
-  const made = await enter(first.cookie, { Action: 'create' });
+  const made = await enter(first.cookie);
   assert.deepEqual([made.status, made.body.User.Name, made.body.User.Policy.IsAdministrator], [200, name, false]);
   assert.equal((await call('/Users/Me', { token: made.body.AccessToken })).body.Name, name);
   assert.notEqual((await password(name, '')).status, 200, 'the name alone is not enough');
@@ -98,14 +96,15 @@ test('nobody gets an account by its name', async () => {
   const { body } = await enter(cookie, { Action: 'create' });
   assert.notEqual(body.User.Id, (await userNamed(ADMIN)).Id);
   assert.equal(body.User.Policy.IsAdministrator, false);
-  const odd = await enter((await arrive({ sub: unique('odd'), preferred_username: '<b>../🎲' })).cookie);
-  assert.equal(odd.body.name, 'b');
+  const odd = unique('odd');
+  assert.equal((await enter((await arrive({ sub: odd, preferred_username: `<${odd}>../🎲` })).cookie)).body.User.Name, odd);
 });
 
 test('an existing account is connected with its password, once', async () => {
   const name = unique('old');
   const { Id } = await newUser(name);
-  const { cookie } = await arrive({ sub: name, preferred_username: 'x' });
+  const { cookie } = await arrive({ sub: name, preferred_username: name });
+  assert.deepEqual((await enter(cookie)).body, { name: `${name}-2`, canCreate: true }, 'it may be theirs, so they are asked');
   assert.equal((await enter(cookie, { Action: 'connect', Username: name, Password: 'wrong' })).status, 422);
   const done = await enter(cookie, { Action: 'connect', Username: name, Password: 'pw' });
   assert.deepEqual([done.status, done.body.User.Id], [200, Id]);
@@ -116,11 +115,22 @@ test('an existing account is connected with its password, once', async () => {
   assert.deepEqual([taken.status, /already connected/.test(taken.body.detail)], [403, true]);
 
   await as(`/SignOn/Accounts/${Id}`, { method: 'DELETE' });
-  assert.equal((await enter((await arrive({ sub: name })).cookie)).status, 409, 'disconnected');
+  assert.equal((await enter((await arrive({ sub: name, preferred_username: name })).cookie)).status, 409, 'disconnected');
+});
+
+test('an administrator changes which account someone signs in to', async () => {
+  const [name, mine] = [unique('new'), unique('mine')];
+  const { Id } = await newUser(mine);
+  const made = (await enter((await arrive({ sub: name, preferred_username: name })).cookie)).body.User;
+  const move = (from, to) => as(`/SignOn/Accounts/${from}`, { method: 'PUT', body: to });
+  assert.deepEqual([(await move(made.Id, randomUUID())).status, (await move(Id, made.Id)).status, (await move(made.Id, Id)).status], [404, 404, 204]);
+  assert.equal((await enter((await arrive({ sub: name })).cookie)).body.User.Id, Id);
+  const other = (await enter((await arrive({ sub: unique('b'), preferred_username: unique('b') })).cookie)).body.User;
+  assert.equal((await move(other.Id, Id)).status, 409, 'an account belongs to one person');
 });
 
 test('passwords can not be guessed forever', async () => {
-  const { cookie } = await arrive({ sub: unique('guess') });
+  const { cookie } = await arrive({ sub: unique('guess'), preferred_username: ADMIN });
   const tries = [];
   for (let i = 0; i < 6; i++) tries.push((await enter(cookie, { Action: 'connect', Username: unique('nobody'), Password: 'x' })).status);
   assert.deepEqual(tries, [422, 422, 422, 422, 403, 410]);
@@ -139,13 +149,23 @@ test('disabled accounts stay out, and new ones can be turned off', async () => {
   await save();
 });
 
-test('new accounts copy permissions, but never those of an administrator', async () => {
-  const { Id, Policy } = await newUser(unique('template'));
-  await as(`/Users/${Id}/Policy`, { method: 'POST', body: { ...Policy, EnableAllFolders: false, EnableContentDownloading: false, IsAdministrator: true } });
-  await save({ TemplateUserId: Id });
-  const { body } = await enter((await arrive({ sub: unique('copy'), preferred_username: unique('copy') })).cookie, { Action: 'create' });
-  const { EnableAllFolders, EnableContentDownloading, IsAdministrator } = body.User.Policy;
-  assert.deepEqual({ EnableAllFolders, EnableContentDownloading, IsAdministrator }, { EnableAllFolders: false, EnableContentDownloading: false, IsAdministrator: false });
+test('new accounts get the libraries and permissions that were picked', async () => {
+  const [one, two] = [randomUUID(), randomUUID()].map((id) => id.replaceAll('-', ''));
+  const create = async (changes) => {
+    await save(changes);
+    return (await enter((await arrive({ sub: unique('lib'), preferred_username: unique('lib') })).cookie, { Action: 'create' })).body.User.Policy;
+  };
+  const access = ({ EnableAllFolders, EnabledFolders, IsAdministrator }) => [EnableAllFolders, EnabledFolders, IsAdministrator];
+  assert.deepEqual(access(await create()), [false, [], false], 'nothing until it is picked');
+  assert.deepEqual(access(await create({ EnableAllFolders: true, EnabledFolders: [one] })), [true, [], false]);
+  assert.deepEqual(access(await create({ EnabledFolders: [one, two] })), [false, [one, two], false]);
+
+  const keys = ['EnableRemoteAccess', 'EnableContentDownloading', 'EnableVideoPlaybackTranscoding', 'EnableSharedDeviceControl', 'EnableLiveTvAccess', 'EnableLiveTvManagement', 'EnableCollectionManagement', 'EnableSubtitleManagement', 'EnableContentDeletion'];
+  const usual = (await newUser(unique('usual'))).Policy;
+  for (const [permissions, expected, syncPlay] of [[{}, Object.fromEntries(keys.map((key) => [key, usual[key]])), usual.SyncPlayAccess], ...[true, false].map((on) => { const all = Object.fromEntries(keys.map((key) => [key, on])); return [{ ...all, EnableSyncPlay: on }, all, on ? 'CreateAndJoinGroups' : 'None']; })]) {
+    const policy = await create(permissions);
+    assert.deepEqual([Object.fromEntries(keys.map((key) => [key, policy[key]])), policy.SyncPlayAccess], [expected, syncPlay]);
+  }
   await save();
 });
 
@@ -184,7 +204,7 @@ test('a sign-in belongs to the browser that started it', async () => {
 test('only administrators see and change what is connected', async () => {
   const name = unique('nosy');
   const { body } = await enter((await arrive({ sub: name, preferred_username: name })).cookie, { Action: 'create' });
-  for (const [path, more] of [['/SignOn/Accounts'], [`/SignOn/Accounts/${body.User.Id}`, { method: 'DELETE' }], ['/SignOn/Test', { method: 'POST', body: issuer }], [`/Plugins/${ID}/Configuration`]]) {
+  for (const [path, more] of [['/SignOn/Accounts'], [`/SignOn/Accounts/${body.User.Id}`, { method: 'DELETE' }], [`/SignOn/Accounts/${body.User.Id}`, { method: 'PUT', body: body.User.Id }], ['/SignOn/Test', { method: 'POST', body: issuer }], [`/Plugins/${ID}/Configuration`]]) {
     assert.equal((await call(path, more)).status, 401, path);
     assert.equal((await call(path, { ...more, token: body.AccessToken })).status, 403, path);
   }
