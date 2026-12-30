@@ -42,10 +42,10 @@ test.after(() => provider.close());
 // ---------- A browser ----------
 
 const DEVICE = 'MediaBrowser Client="Test", Device="Test", DeviceId="flow", Version="1"';
-const call = async (path, { method = 'GET', body, token, cookie, origin } = {}) => {
+const call = async (path, { method = 'GET', body, token, cookie, origin, device = 'flow' } = {}) => {
   const response = await fetch(`${J}${path}`, {
     method, redirect: 'manual', body: body === undefined ? undefined : JSON.stringify(body),
-    headers: { 'content-type': 'application/json', authorization: DEVICE + (token ? `, Token="${token}"` : ''), ...(cookie && { cookie }), ...(origin && { origin }) },
+    headers: { 'content-type': 'application/json', authorization: DEVICE.replace('flow', device) + (token ? `, Token="${token}"` : ''), ...(cookie && { cookie }), ...(origin && { origin }) },
   });
   const text = await response.text();
   return { status: response.status, to: response.headers.get('location'), cookie: response.headers.getSetCookie()[0]?.split(';')[0], setCookie: response.headers.getSetCookie()[0], body: text.startsWith('{') || text.startsWith('[') ? JSON.parse(text) : text };
@@ -117,6 +117,7 @@ test('an existing account is connected with its password, once', async () => {
   assert.deepEqual([taken.status, /already connected/.test(taken.body.detail)], [403, true]);
 
   await as(`/SignOn/Accounts/${Id}`, { method: 'DELETE' });
+  assert.equal((await call('/Users/Me', { token: done.body.AccessToken })).status, 401, 'and signed out');
   assert.equal((await enter((await arrive({ sub: name, preferred_username: name })).cookie)).status, 409, 'disconnected');
 });
 
@@ -247,6 +248,8 @@ test('a forged or borrowed ID token is refused', async () => {
     'too old': { claims: { iat: past, exp: past + 60 } },
     'another sign-in': { claims: { nonce: 'other' } },
     nobody: { claims: { sub: undefined } },
+    'more than one app': { claims: { aud: ['jelly', 'other'] } },
+    'an app that borrowed it': { claims: { azp: 'other' } },
   };
   for (const [what, lie] of Object.entries(lies)) assert.equal((await arrive({ sub }, lie)).how, 'failed', what);
 });
@@ -259,7 +262,8 @@ test('a sign-in belongs to the browser that started it', async () => {
   assert.match(good.setCookie ?? good.start.setCookie, /httponly/i);
   assert.match(good.start.setCookie, /samesite=lax/i);
   assert.equal((await enter(good.start.cookie)).status, 410, 'the cookie from before it is worth nothing');
-  assert.equal(new URL((await call(good.path, { cookie: good.start.cookie })).to).searchParams.get('signon'), 'expired', 'the address works once');
+  assert.equal(new URL((await call(good.path, { cookie: good.start.cookie })).to).searchParams.get('signon'), 'failed', 'the address works once');
+  assert.equal((await arrive({ sub: 'x' }, { cookie: `${good.start.cookie.slice(0, -4)}AAAA` })).how, 'expired', 'a cookie that was changed');
   assert.equal((await enter(undefined)).status, 410);
   assert.equal((await enter(good.cookie, {}, { origin: 'https://files.example.com' })).status, 403, 'another website');
   const both = await Promise.all([1, 2, 3].map(() => enter(good.cookie, { Action: 'create' })));
@@ -269,12 +273,74 @@ test('a sign-in belongs to the browser that started it', async () => {
 test('only administrators see and change what is connected', async () => {
   const name = unique('nosy');
   const { body } = await enter((await arrive({ sub: name, preferred_username: name })).cookie, { Action: 'create' });
-  for (const [path, more] of [['/SignOn/Accounts'], [`/SignOn/Accounts/${body.User.Id}`, { method: 'DELETE' }], [`/SignOn/Accounts/${body.User.Id}`, { method: 'PUT', body: body.User.Id }], ['/SignOn/Test', { method: 'POST', body: issuer }], [`/Plugins/${ID}/Configuration`]]) {
+  for (const [path, more] of [['/SignOn/Accounts'], [`/SignOn/Accounts/${body.User.Id}`, { method: 'DELETE' }], [`/SignOn/Accounts/${body.User.Id}`, { method: 'PUT', body: body.User.Id }], ['/SignOn/Test', { method: 'POST', body: issuer }], ['/SignOn/Mine'], ['/SignOn/Mine', { method: 'DELETE' }], [`/Plugins/${ID}/Configuration`]]) {
     assert.equal((await call(path, more)).status, 401, path);
-    assert.equal((await call(path, { ...more, token: body.AccessToken })).status, 403, path);
+    if (path !== '/SignOn/Mine') assert.equal((await call(path, { ...more, token: body.AccessToken })).status, 403, path);
   }
   assert.ok((await as('/SignOn/Accounts')).body.some((a) => a.User === name));
   assert.ok(!JSON.stringify((await call('/SignOn/Button')).body).includes(SECRET));
+});
+
+test('the provider signs out who lost access, and nobody else does', async () => {
+  const name = unique('lost');
+  const { body } = await enter((await arrive({ sub: name, preferred_username: name })).cookie);
+  const isIn = async () => (await call('/Users/Me', { token: body.AccessToken })).status === 200;
+  const now = Math.floor(Date.now() / 1000);
+  const good = { iss: issuer, aud: 'jelly', sub: name, iat: now, exp: now + 120, jti: randomUUID(), events: { 'http://schemas.openid.net/event/backchannel-logout': {} } };
+  const tell = async (token) => (await fetch(`${J}/SignOn/Logout`, { method: 'POST', body: new URLSearchParams({ logout_token: token }) })).status;
+  const { events, ...noEvents } = good;
+  for (const [what, token] of Object.entries({
+    nothing: '', 'another key': signed(good, fake.privateKey), 'no signature': `${encode({ alg: 'none' })}.${encode(good)}.`, 'another app': signed({ ...good, aud: 'other' }),
+    'another provider': signed({ ...good, iss: 'https://evil.example' }), 'too old': signed({ ...good, iat: now - 900, exp: now - 600 }), 'an ID token': signed({ ...noEvents, nonce: 'x' }), 'one with a nonce': signed({ ...good, nonce: 'x' }), 'no event': signed(noEvents), 'nobody in it': signed({ ...good, sub: undefined }),
+  })) assert.deepEqual([await tell(token), await isIn()], [400, true], what);
+  assert.deepEqual([await tell(signed({ ...good, sub: 'stranger' })), await isIn()], [200, true], 'someone else');
+  assert.deepEqual([await tell(signed(good, real.privateKey, { alg: 'RS256', kid: 'k', typ: 'logout+jwt' })), await isIn()], [200, false]);
+});
+
+test('people see who is connected to their account, and can end it', async () => {
+  const name = unique('own');
+  const { Id } = await newUser(name);
+  const here = (await call('/Users/AuthenticateByName', { method: 'POST', body: { Username: name, Pw: 'pw' }, device: 'other' })).body.AccessToken;
+  assert.equal((await call('/SignOn/Mine', { token: here })).status, 204);
+  const sub = unique('friend');
+  const { cookie } = await arrive({ sub, preferred_username: sub });
+  const through = await enter(cookie, { Action: 'connect', Username: name, Password: 'pw' }, { device: 'third' });
+  assert.deepEqual((await call('/SignOn/Mine', { token: here })).body, { name: sub });
+  assert.equal((await call('/SignOn/Mine', { method: 'DELETE', token: here })).status, 204);
+  assert.deepEqual(await Promise.all([here, through.body.AccessToken].map(async (token) => (await call('/Users/Me', { token })).status)), [200, 401], 'only who did it stays');
+  assert.equal((await as('/SignOn/Accounts')).body.some((a) => a.UserId === Id), false);
+});
+
+test('the secret goes in and never comes out, and stays with its provider', async () => {
+  const config = async () => (await as(`/Plugins/${ID}/Configuration`)).body;
+  const works = async () => (await arrive({ sub: unique('s'), preferred_username: unique('s') })).how;
+  const now = await config();
+  assert.deepEqual([now.ClientSecret, now.HasClientSecret, JSON.stringify(now).includes(SECRET)], ['', true, false]);
+  await save({ ClientSecret: '' });
+  assert.equal(await works(), 'done', 'saving something else keeps it');
+  await save({ ClientSecret: '', IssuerUrl: 'https://evil.example' });
+  assert.equal((await config()).HasClientSecret, false, 'another provider does not get it');
+  await save();
+  assert.equal(await works(), 'done');
+});
+
+test('a provider has to be who it says it is, and encrypted unless it is at home', async () => {
+  const tryOut = async (address) => { const { status, body } = await as('/SignOn/Test', { method: 'POST', body: address }); return [status, body.message]; };
+  assert.equal((await tryOut(issuer))[0], 200);
+  assert.equal((await tryOut(`${issuer}/.well-known/openid-configuration`))[0], 200);
+  const [status, why] = await tryOut(`${issuer}/other`);
+  assert.deepEqual([status, /calls itself http:\/\/127/.test(why)], [400, true]);
+  for (const address of ['http://login.example.com', 'http://8.8.8.8', 'ftp://127.0.0.1', 'nonsense']) assert.match((await tryOut(address))[1], /must start with https/, address);
+  await save({ ServerAddress: 'http://jellyfin.example.com' });
+  assert.match((await call('/SignOn/Start')).to, /signon=unreachable/);
+  await save();
+});
+
+test('a flood of sign-ins gets in nobody\'s way', async () => {
+  const name = unique('calm');
+  const { cookie } = await arrive({ sub: name, preferred_username: name });
+  for (let i = 0; i < 60; i++) await Promise.all(Array.from({ length: 100 }, () => fetch(`${J}/SignOn/Start`, { redirect: 'manual' }).then((r) => r.arrayBuffer())));
+  assert.equal((await enter(cookie)).status, 200);
 });
 
 test('the web app gets the script, however it is asked for', async () => {

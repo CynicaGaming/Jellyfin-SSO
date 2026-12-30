@@ -15,6 +15,7 @@
     .signon-button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
     .visualLoginForm .signon-top { max-width: 27em; margin: 0 auto; }
     html:not(.layout-tv) .signon-only :is(.manualLoginForm, .visualLoginForm, .btnManual, .btnForgotPassword), .layout-tv .signon-top, .layout-tv .signon-password { display: none !important; }
+    .signon-mine { margin: 2em auto; padding: 0 1em; }
     .signon-button[disabled] { opacity: .6; cursor: default; }
     .signon-button .material-icons { font-size: 1.4em; }
     .signon-button img { width: 1.4em; height: 1.4em; object-fit: contain; }
@@ -185,9 +186,27 @@
     panel.querySelector('.signon-cancel').addEventListener('click', () => leave(page));
   }
 
+  /** On people's own profile: who can sign in to the account, which could be someone who once knew the password. */
+  async function showConnection(page) {
+    const client = window.ApiClient;
+    const url = client.getUrl('SignOn/Mine');
+    const whose = new URLSearchParams(location.hash.split('?')[1]).get('userId');
+    if (whose && whose !== client.getCurrentUserId()) return;
+    const mine = await client.ajax({ type: 'GET', url }).then((response) => (response?.status === 200 ? response.json() : null)).catch(() => null);
+    page.querySelector('.signon-mine')?.remove();
+    if (!mine) return;
+    const button = make('button', { type: 'button', className: 'raised emby-button' }, 'Disconnect');
+    const box = make('div', { className: 'readOnlyContent signon-mine' }, make('h2', { className: 'sectionTitle' }, 'Connected Account'), make('p', {}, `${mine.name} can sign in to this account with the button on the sign-in page. If that isn't you, disconnect it and change your password.`), button);
+    button.addEventListener('click', () => window.Dashboard.confirm("You stay signed in here, and are signed out everywhere else. To connect again, you need this account's password. If you don't know it, ask an administrator to set one first.", 'Disconnect Account?', (isSure) => isSure && client.ajax({ type: 'DELETE', url }).then(() => box.remove(), () => window.Dashboard.alert('Not Disconnected'))));
+    (page.querySelector('.padded-bottom-page') ?? page).append(box);
+  }
+
   // In the settings, those put the button there.
   if (new URLSearchParams(location.search).has('signon-preview')) return;
-  document.addEventListener('viewshow', ({ target }) => target.id === 'loginPage' && show(target));
+  document.addEventListener('viewshow', ({ target }) => {
+    if (target.id === 'loginPage') show(target);
+    if (target.id === 'userProfilePage') showConnection(target);
+  });
   const open = document.querySelector('#loginPage:not(.hide)');
   if (open) show(open);
 })();

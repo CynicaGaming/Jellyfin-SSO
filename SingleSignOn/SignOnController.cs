@@ -61,25 +61,26 @@ public class SignOnController(Provider provider, Sessions sessions, Members memb
         string authorize;
         try
         {
+            Provider.RequireSecure(Address);
             authorize = (await provider.Discover(Settings.IssuerUrl, stop).ConfigureAwait(false)).AuthorizationEndpoint;
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            logger.LogError(error, "The sign-in provider can't be reached");
+            logger.LogError(error, "Nobody can be sent to the sign-in provider");
             return Back("unreachable");
         }
 
-        var session = new Sessions.Session();
-        Remember(sessions.Add(session));
+        var (start, cookie) = sessions.Begin();
+        Remember(cookie);
         return Redirect(QueryHelpers.AddQueryString(authorize, new Dictionary<string, string?>
         {
             ["client_id"] = Settings.ClientId,
             ["redirect_uri"] = RedirectUri,
             ["response_type"] = "code",
             ["scope"] = "openid profile",
-            ["state"] = session.State,
-            ["nonce"] = session.Nonce,
-            ["code_challenge"] = Base64UrlEncoder.Encode(SHA256.HashData(Encoding.ASCII.GetBytes(session.Verifier))),
+            ["state"] = start.State,
+            ["nonce"] = start.Nonce,
+            ["code_challenge"] = Base64UrlEncoder.Encode(SHA256.HashData(Encoding.ASCII.GetBytes(start.Verifier))),
             ["code_challenge_method"] = "S256",
         }));
     }
@@ -88,19 +89,19 @@ public class SignOnController(Provider provider, Sessions sessions, Members memb
     [HttpGet("Callback")]
     public async Task<IActionResult> Callback([FromQuery] string? code, [FromQuery] string? state, [FromQuery] string? error, CancellationToken stop)
     {
-        var session = sessions.Take(Request.Cookies[Cookie]);
-        if (session is null || session.Person is not null || state != session.State) return Back("expired");
+        var start = sessions.Open(Request.Cookies[Cookie]);
+        if (start is null || state != start.State) return Back("expired");
         if (error is not null || code is null)
         {
-            logger.LogInformation("The provider didn't sign someone in: {Error}", error);
+            logger.LogInformation("The provider didn't sign someone in: {Error}", Provider.Plain(error ?? "no code"));
             return Back(error == "access_denied" ? "denied" : "failed");
         }
 
         try
         {
-            var person = await provider.Exchange(Settings, code, RedirectUri, session.Verifier, session.Nonce, stop).ConfigureAwait(false);
+            var person = await provider.Exchange(Settings, code, RedirectUri, start.Verifier, start.Nonce, stop).ConfigureAwait(false);
             // A new cookie: whoever knew the old one gets nothing.
-            Remember(sessions.Add(new() { Person = person }));
+            Remember(sessions.Add(new(person)));
             return Back("done");
         }
         catch (Exception problem) when (problem is not OperationCanceledException)
@@ -120,8 +121,9 @@ public class SignOnController(Provider provider, Sessions sessions, Members memb
         if (Request.Headers.Origin is [{ Length: > 0 } origin] && !Address.StartsWith(origin + "/", StringComparison.OrdinalIgnoreCase) && !Address.Equals(origin, StringComparison.OrdinalIgnoreCase)) return StatusCode(403);
         var id = Request.Cookies[Cookie];
         var session = sessions.Take(id);
-        if (session?.Person is not { } person) return Problem("This sign-in has expired. Start again.", statusCode: 410);
+        if (session is null) return Problem("This sign-in has expired. Start again.", statusCode: 410);
 
+        var person = session.Person;
         var address = HttpContext.GetNormalizedRemoteIP().ToString();
         var user = members.Of(person);
         try
@@ -163,6 +165,60 @@ public class SignOnController(Provider provider, Sessions sessions, Members memb
         }
     }
 
+    /// <summary>The provider says that someone lost access, so they are signed out everywhere.</summary>
+    [HttpPost("Logout")]
+    [Consumes("application/x-www-form-urlencoded")]
+    public async Task<IActionResult> Logout([FromForm(Name = "logout_token")] string? token, CancellationToken stop)
+    {
+        Response.Headers.CacheControl = "no-store";
+        try
+        {
+            if (!Settings.IsReady() || token is null) return BadRequest(new { error = "invalid_request" });
+            var (issuer, subject) = await provider.ReadLogout(Settings, token, stop).ConfigureAwait(false);
+            if (accounts.Find(issuer, subject) is { } account)
+            {
+                await jellyfin.RevokeUserTokens(account.UserId, null).ConfigureAwait(false);
+                logger.LogInformation("The provider had {Name} signed out", account.Name);
+            }
+
+            return Ok();
+        }
+        catch (Exception problem) when (problem is not OperationCanceledException)
+        {
+            logger.LogWarning("Someone asked to sign a person out without a valid token: {Why}", Provider.Plain(problem.Message));
+            return BadRequest(new { error = "invalid_request" });
+        }
+    }
+
+    // ---------- For whoever is signed in ----------
+
+    /// <summary>Who can sign in to their account with the button. It could be someone who once knew the password.</summary>
+    [HttpGet("Mine")]
+    [Authorize]
+    public async Task<IActionResult> Mine()
+    {
+        var me = await auth.GetAuthorizationInfo(Request).ConfigureAwait(false);
+        return accounts.All().FirstOrDefault(a => a.UserId == me.UserId) is { } account ? Ok(new { name = account.Name }) : NoContent();
+    }
+
+    [HttpDelete("Mine")]
+    [Authorize]
+    public async Task<IActionResult> DisconnectMine()
+    {
+        var me = await auth.GetAuthorizationInfo(Request).ConfigureAwait(false);
+        if (me.UserId != Guid.Empty) await Leave(me.UserId).ConfigureAwait(false);
+        return NoContent();
+    }
+
+    /// <summary>Whoever came in through the connection doesn't stay in without it. Only the device that asks for this stays signed in.</summary>
+    private async Task Leave(Guid userId)
+    {
+        accounts.Disconnect(userId);
+        await SignOut(userId).ConfigureAwait(false);
+    }
+
+    private async Task SignOut(Guid userId) => await jellyfin.RevokeUserTokens(userId, (await auth.GetAuthorizationInfo(Request).ConfigureAwait(false)).Token).ConfigureAwait(false);
+
     // ---------- For administrators ----------
 
     public record Found(string Name, string User, Guid UserId);
@@ -173,9 +229,9 @@ public class SignOnController(Provider provider, Sessions sessions, Members memb
 
     [HttpDelete("Accounts/{userId}")]
     [Authorize(Policy = "RequiresElevation")]
-    public IActionResult Disconnect(Guid userId)
+    public async Task<IActionResult> Disconnect(Guid userId)
     {
-        accounts.Disconnect(userId);
+        await Leave(userId).ConfigureAwait(false);
         return NoContent();
     }
 
@@ -207,6 +263,7 @@ public class SignOnController(Provider provider, Sessions sessions, Members memb
         if (merge) await merger.Move(old, next).ConfigureAwait(false);
         accounts.Connect(account with { UserId = to, Picture = null });
         if (merge) await users.DeleteUserAsync(old.Id).ConfigureAwait(false);
+        else await SignOut(old.Id).ConfigureAwait(false);
         return NoContent();
     }
 
@@ -221,10 +278,15 @@ public class SignOnController(Provider provider, Sessions sessions, Members memb
             var found = await new Provider(HttpContext.RequestServices.GetRequiredService<IHttpClientFactory>()).Discover(issuerUrl, HttpContext.RequestAborted).ConfigureAwait(false);
             return Ok(new { issuer = found.Issuer });
         }
+        catch (InvalidOperationException error) when (error.InnerException is null)
+        {
+            // One of ours, which says what to change.
+            return BadRequest(new { message = error.Message });
+        }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            logger.LogWarning(error, "No provider answered at {Url}", issuerUrl);
-            return BadRequest();
+            logger.LogWarning(error, "No provider answered at {Url}", Provider.Plain(issuerUrl));
+            return BadRequest(new { message = string.Empty });
         }
     }
 

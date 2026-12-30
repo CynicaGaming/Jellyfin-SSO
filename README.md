@@ -20,7 +20,10 @@ Adds a sign-in button for any **OpenID Connect** provider to Jellyfin's sign-in 
 - An account is recognized by the provider's permanent ID, never by a name. A new account whose name is taken gets a number.
 - New accounts get a long random password that nobody knows, so nobody can sign in by name alone. Under **New Members** you pick their libraries and permissions. These apply when an account is created, and nobody becomes an administrator.
 - Disabled accounts, remote access and access schedules work as they do with a password.
-- Whoever loses access at the provider can't sign in again, but stays signed in on their devices until you sign them out in Jellyfin.
+- Whoever loses access at the provider can't sign in again. If the provider supports back-channel logout, enter the **Logout URL** there, and they are signed out of Jellyfin too. Otherwise they stay signed in on their devices until you disconnect them.
+- Disconnecting someone signs them out everywhere. People can also see and end the connection themselves, at the bottom of their profile.
+
+The provider and Jellyfin need `https://` addresses, except in your home network. The client secret is kept in `plugins/configurations/SingleSignOn.secret`, readable only by Jellyfin, and is never shown again.
 
 Password sign-in stays available. Keep it for your administrator account, for when the provider is down.
 

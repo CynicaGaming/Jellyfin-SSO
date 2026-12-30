@@ -15,7 +15,17 @@ export default function (view, params) {
   const PERMISSIONS = { EnableRemoteAccess: 'Remote Access', EnableContentDownloading: 'Downloads', EnableVideoPlaybackTranscoding: 'Video Transcoding', EnableSyncPlay: 'SyncPlay', EnableSharedDeviceControl: 'Control Shared Devices', EnableLiveTvAccess: 'Live TV', EnableLiveTvManagement: 'Manage Live TV Recordings', EnableCollectionManagement: 'Manage Collections', EnableSubtitleManagement: 'Manage Subtitles', EnableContentDeletion: 'Delete Media' };
 
   const address = () => $('soAddress').value.trim().replace(/\/+$/, '').replace(/\/web$/, '');
-  const drawRedirect = () => ($('soRedirect').textContent = `${address()}/SignOn/Callback`);
+  const drawRedirect = () => {
+    $('soRedirect').textContent = `${address()}/SignOn/Callback`;
+    $('soLogout').textContent = `${address()}/SignOn/Logout`;
+  };
+  let saved = {};
+  /** It is never sent back here. Another provider needs another one. */
+  const drawSecret = () => {
+    const isKept = saved.HasClientSecret && $('soIssuer').value.trim() === saved.IssuerUrl;
+    $('soSecret').required = !isKept;
+    $('soSecret').placeholder = isKept ? 'Saved. Enter a new one to replace it.' : '';
+  };
   const drawNew = () => {
     $('soNew').classList.toggle('hide', !$('soCreate').checked);
   };
@@ -260,7 +270,7 @@ export default function (view, params) {
   const move = (next, merge) => send({ type: 'PUT', url: api.getUrl(`SignOn/Accounts/${params.user}`, { merge }), data: JSON.stringify(next), contentType: 'application/json' }, next);
 
   function changeAccount({ target }) {
-    Dashboard.confirm(`They sign in to ${target.selectedOptions[0].text} from now on. The account ${nameNow()} stays until you delete it under Users.`, 'Change Account?', (isSure) => {
+    Dashboard.confirm(`They sign in to ${target.selectedOptions[0].text} from now on. The account ${nameNow()} is signed out everywhere, and stays until you delete it under Users.`, 'Change Account?', (isSure) => {
       if (isSure) move(target.value, false);
       else target.value = params.user;
     });
@@ -315,6 +325,8 @@ export default function (view, params) {
       const settings = await api.getPluginConfiguration(ID);
       openTab(tab);
       for (const [id, key] of Object.entries(FIELDS)) $(id).value = settings[key] ?? '';
+      saved = settings;
+      drawSecret();
       // Right for whoever opens this page the way everyone else does.
       if (!settings.ServerAddress) $('soAddress').value = location.href.split('/web/')[0];
       $('soCreate').checked = settings.CreateAccounts;
@@ -336,9 +348,10 @@ export default function (view, params) {
     try {
       // Only a new address: a provider that is down doesn't keep anyone from changing the style.
       if ($('soIssuer').value.trim() !== settings.IssuerUrl) await api.ajax({ type: 'POST', url: api.getUrl('SignOn/Test'), data: JSON.stringify($('soIssuer').value), contentType: 'application/json' });
-    } catch {
+    } catch (response) {
+      const { message } = (await response?.json?.().catch(() => null)) ?? {};
       Dashboard.hideLoadingMsg();
-      return Dashboard.alert({ title: 'Not Saved', message: 'No provider answered at this Issuer URL. Check the address, and that this server can reach it.' });
+      return Dashboard.alert({ title: 'Not Saved', message: message || 'No provider answered at this Issuer URL. Check the address, and that this server can reach it.' });
     }
     for (const [id, key] of Object.entries(FIELDS)) settings[key] = $(id).value.trim();
     settings.ServerAddress = address();
@@ -346,6 +359,9 @@ export default function (view, params) {
     settings.HidePassword = $('soHidePassword').checked;
     Object.assign(settings, readAccess($('soNew').querySelector('.so-access')));
     Dashboard.processPluginConfigurationUpdateResult(await api.updatePluginConfiguration(ID, settings));
+    saved = await api.getPluginConfiguration(ID);
+    $('soSecret').value = '';
+    drawSecret();
   }
 
   for (const id of TABS) $(`${id}Tab`).addEventListener('click', () => openTab(id));
@@ -357,7 +373,7 @@ export default function (view, params) {
   $('soMerge').addEventListener('click', openMerge);
   $('soInto').addEventListener('change', drawMerge);
   $('soMergeBox').addEventListener('close', ({ target }) => target.returnValue === 'merge' && move($('soInto').value, true));
-  $('soDisconnect').addEventListener('click', () => Dashboard.confirm(`${nameNow()} keeps their account. To connect it again, they need its password, which you can set under Users.`, 'Disconnect Account?', (isSure) => isSure && send({ type: 'DELETE' })));
+  $('soDisconnect').addEventListener('click', () => Dashboard.confirm(`${nameNow()} is signed out everywhere and keeps the account. To connect it again, they need its password, which you can set under Users.`, 'Disconnect Account?', (isSure) => isSure && send({ type: 'DELETE' })));
   $('soAddress').addEventListener('input', drawRedirect);
   $('soStyle').addEventListener('input', drawPreview);
   $('soImage').addEventListener('input', () => pick($('soImage').value.trim(), true));
@@ -381,6 +397,7 @@ export default function (view, params) {
     view.addEventListener('pointerdown', ({ target }) => picker.contains(target) || open(false));
   }
   $('soCreate').addEventListener('change', drawNew);
-  $('soCopy').addEventListener('click', () => navigator.clipboard.writeText($('soRedirect').textContent).then(() => Dashboard.alert('Copied')));
+  $('soIssuer').addEventListener('input', drawSecret);
+  for (const button of view.querySelectorAll('.so-copy')) button.addEventListener('click', () => navigator.clipboard.writeText(button.previousElementSibling.textContent).then(() => Dashboard.alert('Copied')));
   view.addEventListener('viewshow', load);
 }

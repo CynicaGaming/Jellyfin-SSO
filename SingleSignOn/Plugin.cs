@@ -14,7 +14,10 @@ public class PluginConfiguration : BasePluginConfiguration
 
     public string ClientId { get; set; } = string.Empty;
 
+    /// <summary>Only for a new one on its way in. It is kept in a file of its own, and never sent out again.</summary>
     public string ClientSecret { get; set; } = string.Empty;
+
+    public bool HasClientSecret => Plugin.Instance.Secret.Length > 0;
 
     public string ButtonText { get; set; } = "Sign In with Single Sign-On";
 
@@ -62,12 +65,47 @@ public class PluginConfiguration : BasePluginConfiguration
 
     public bool EnableContentDeletion { get; set; }
 
-    public bool IsReady() => ServerAddress.Length > 0 && IssuerUrl.Length > 0 && ClientId.Length > 0 && ClientSecret.Length > 0;
+    public bool IsReady() => ServerAddress.Length > 0 && IssuerUrl.Length > 0 && ClientId.Length > 0 && HasClientSecret;
 }
 
 public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
 {
-    public Plugin(IApplicationPaths paths, IXmlSerializer serializer) : base(paths, serializer) => Instance = this;
+    public Plugin(IApplicationPaths paths, IXmlSerializer serializer) : base(paths, serializer)
+    {
+        Instance = this;
+        Secret = File.Exists(SecretPath) ? File.ReadAllText(SecretPath) : string.Empty;
+        // Up to version 1.9, it was among the settings.
+        if (Configuration.ClientSecret.Length > 0)
+        {
+            Keep(Configuration.ClientSecret);
+            Configuration.ClientSecret = string.Empty;
+            SaveConfiguration();
+        }
+    }
+
+    public string Secret { get; private set; } = string.Empty;
+
+    private string SecretPath => Path.ChangeExtension(ConfigurationFilePath, ".secret");
+
+    public override void UpdateConfiguration(BasePluginConfiguration configuration)
+    {
+        var next = (PluginConfiguration)configuration;
+        if (!string.IsNullOrWhiteSpace(next.ClientSecret)) Keep(next.ClientSecret.Trim());
+        // Or else whoever changes the settings could have it sent to a provider of their own.
+        else if (next.IssuerUrl != Configuration.IssuerUrl) Keep(string.Empty);
+        next.ClientSecret = string.Empty;
+        base.UpdateConfiguration(next);
+    }
+
+    private void Keep(string secret)
+    {
+        Secret = secret;
+        Directory.CreateDirectory(Path.GetDirectoryName(SecretPath)!);
+        var options = new FileStreamOptions { Mode = FileMode.Create, Access = FileAccess.Write };
+        if (!OperatingSystem.IsWindows()) options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        using var file = new StreamWriter(SecretPath, options);
+        file.Write(secret);
+    }
 
     public static Plugin Instance { get; private set; } = null!;
 
