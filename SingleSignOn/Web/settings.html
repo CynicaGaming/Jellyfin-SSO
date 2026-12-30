@@ -4,7 +4,6 @@
     #signOnSettings .so-row code { flex: 1; min-width: 0; padding: .8em 1em; border-radius: .3em; background: rgba(128, 128, 128, .18); overflow-wrap: anywhere; }
     #signOnSettings #soStyle:not(.hide) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 2.5em; margin-bottom: 1.8em; }
     #signOnSettings .so-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0 1em; align-items: start; }
-    #signOnSettings input[type=color] { width: 100%; height: 2.9em; padding: .2em; border: 0; border-radius: .2em; background: rgba(128, 128, 128, .18); cursor: pointer; }
     #signOnSettings .so-side { position: sticky; top: 4em; align-self: start; }
     #signOnSettings .so-list { padding: .5em 1em; margin: 0 0 1.8em; }
     #signOnSettings .so-frame { position: relative; overflow: hidden; height: 28em; border: 1px solid rgba(128, 128, 128, .3); border-radius: .4em; }
@@ -15,12 +14,34 @@
     #signOnSettings .so-preview .inputContainer { margin-bottom: 1em; }
     #signOnSettings .so-preview .emby-button { box-sizing: border-box; width: 100%; margin: .35em 0; }
     #signOnSettings .so-picker { position: relative; }
-    #signOnSettings #soPick { display: flex; gap: .6em; align-items: center; width: 100%; text-align: left; cursor: pointer; }
-    #signOnSettings #soPick span:nth-child(2) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    #signOnSettings .so-icons { position: absolute; z-index: 5; top: 100%; left: 0; width: 18em; max-width: calc(100vw - 3em); box-sizing: border-box; padding: .6em; border: 1px solid rgba(128, 128, 128, .4); border-radius: .3em; background: #202020; box-shadow: 0 .5em 2em rgba(0, 0, 0, .5); }
+    #signOnSettings .so-pick { display: flex; gap: .6em; align-items: center; width: 100%; text-align: left; cursor: pointer; }
+    #signOnSettings .so-pick span:nth-child(2) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #signOnSettings .so-icons { left: 0; width: 18em; padding: .6em; }
+    #signOnSettings .so-pop { position: absolute; z-index: 5; top: 100%; max-width: calc(100vw - 3em); box-sizing: border-box; border: 1px solid rgba(128, 128, 128, .4); border-radius: .3em; background: #202020; box-shadow: 0 .5em 2em rgba(0, 0, 0, .5); }
     #signOnSettings .so-options { max-height: 19em; margin-top: .5em; overflow-y: auto; }
     #signOnSettings .so-options button { display: flex; gap: .8em; align-items: center; width: 100%; height: 2.6em; padding: 0 .6em; border: 0; border-radius: .2em; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; content-visibility: auto; contain-intrinsic-height: 2.6em; }
     #signOnSettings .so-options button:hover, #signOnSettings .so-options button:focus-visible, #signOnSettings .so-options [aria-selected=true] { background: rgba(128, 128, 128, .3); }
+    #signOnSettings .so-board { right: 0; width: 20em; padding: 1em; }
+    #signOnSettings .so-board > * + * { margin-top: .9em; }
+    #signOnSettings .so-well { flex: none; width: 1.5em; height: 1.5em; border-radius: .25em; background: var(--picked); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .25); }
+    #signOnSettings .so-shade { position: relative; height: 11em; border-radius: .4em; background: linear-gradient(transparent, #000), linear-gradient(90deg, #fff, var(--pure)); cursor: crosshair; touch-action: none; }
+    #signOnSettings .so-hue { position: relative; flex: 1; height: 1.2em; border-radius: .6em; background: linear-gradient(90deg, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); cursor: ew-resize; touch-action: none; }
+    #signOnSettings .so-knob { position: absolute; width: 1.3em; height: 1.3em; border: 3px solid #fff; border-radius: 50%; background: var(--picked); box-shadow: 0 1px 5px rgba(0, 0, 0, .6); transform: translate(-50%, -50%); pointer-events: none; box-sizing: border-box; }
+    #signOnSettings .so-hue .so-knob { top: 50%; background: var(--pure); }
+    #signOnSettings :is(.so-shade, .so-hue, .so-swatches button):focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+    #signOnSettings .so-line { display: flex; gap: .9em; align-items: center; }
+    #signOnSettings .so-line .so-well { width: 2.4em; height: 2.4em; border-radius: .4em; }
+    #signOnSettings .so-dropper { flex: none; display: grid; place-items: center; width: 2.2em; height: 2.2em; padding: 0; border: 0; border-radius: .3em; background: none; color: inherit; font: inherit; cursor: pointer; }
+    #signOnSettings .so-dropper:hover, #signOnSettings .so-dropper:focus-visible { background: rgba(128, 128, 128, .3); }
+    #signOnSettings .so-numbers { display: grid; grid-template-columns: 1.7fr 1fr 1fr 1fr; gap: .4em; }
+    #signOnSettings .so-numbers input { width: 100%; box-sizing: border-box; padding: .4em .3em; text-align: center; font-variant-numeric: tabular-nums; font-size: .95em; }
+    #signOnSettings .so-numbers label { position: relative; }
+    #signOnSettings .so-numbers label span { position: absolute; top: 50%; left: .6em; transform: translateY(-50%); font-size: .75em; font-weight: 700; opacity: .6; pointer-events: none; }
+    #signOnSettings .so-numbers label input { padding-left: 1.3em; }
+    #signOnSettings .so-swatches > span { font-size: .85em; opacity: .8; }
+    #signOnSettings .so-swatches > div { display: flex; flex-wrap: wrap; gap: .45em; margin-top: .4em; }
+    #signOnSettings .so-swatches button { width: 1.75em; height: 1.75em; padding: 0; border: 0; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .25); font: inherit; cursor: pointer; transition: transform .15s; }
+    #signOnSettings .so-swatches button:hover { transform: scale(1.15); }
     #signOnSettings dialog { box-sizing: border-box; width: min(30em, calc(100vw - 2em)); padding: 1.6em; border: 1px solid rgba(128, 128, 128, .4); border-radius: .4em; background: #202020; color: #ddd; }
     #signOnSettings dialog::backdrop { background: rgba(0, 0, 0, .6); }
     #signOnSettings dialog h2 { margin: 0 0 1em; overflow-wrap: anywhere; }
@@ -88,14 +109,19 @@
             <div class="so-pair">
               <div class="inputContainer so-picker">
                 <div class="inputLabel">Icon</div>
-                <button type="button" id="soPick" class="emby-input" aria-label="Icon" aria-haspopup="listbox" aria-expanded="false"></button>
-                <div class="so-icons hide" id="soIcons">
+                <button type="button" id="soPick" class="emby-input so-pick" aria-label="Icon" aria-haspopup="listbox" aria-expanded="false"></button>
+                <div class="so-pop so-icons hide" id="soIcons">
                   <input type="search" class="emby-input" id="soFind" placeholder="Search" aria-label="Search icons" autocomplete="off" />
                   <div class="so-options" id="soOptions" role="listbox" aria-label="Icons"></div>
                 </div>
                 <input type="hidden" id="soIcon" />
               </div>
-              <div class="inputContainer"><label class="inputLabel" for="soColor">Color</label><input id="soColor" type="color" /></div>
+              <div class="inputContainer so-picker">
+                <div class="inputLabel">Color</div>
+                <button type="button" id="soPickColor" class="emby-input so-pick" aria-label="Color" aria-haspopup="dialog" aria-expanded="false"><i class="so-well"></i><span></span><span class="material-icons arrow_drop_down" aria-hidden="true"></span></button>
+                <div class="so-pop so-board hide" id="soBoard" role="dialog" aria-label="Color"></div>
+                <input type="hidden" id="soColor" />
+              </div>
             </div>
             <div class="inputContainer hide" id="soImageBox"><input is="emby-input" id="soImage" type="url" label="Image Link" /></div>
             <div class="so-pair">

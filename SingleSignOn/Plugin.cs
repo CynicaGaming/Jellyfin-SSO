@@ -84,5 +84,6 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
     [
         new() { Name = "SingleSignOn", DisplayName = Name, EmbeddedResourcePath = "settings.html", EnableInMainMenu = true, MenuIcon = "key" },
         new() { Name = "SingleSignOn.js", EmbeddedResourcePath = "settings.js" },
+        new() { Name = "SingleSignOnColor.js", EmbeddedResourcePath = "color.js" },
     ];
 }

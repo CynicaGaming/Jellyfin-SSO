@@ -1,3 +1,5 @@
+import { drawBoard, readHex, remember } from './configurationpage?name=SingleSignOnColor.js';
+
 const ID = '6f0f2c0e-7d0b-4b52-9a55-2d3f6c1c8a7e';
 
 /** The open tab, for the way back from someone's page. */
@@ -137,6 +139,30 @@ export default function (view, params) {
     else if (event.key === 'Enter' && at < 0) shown[0]?.click();
     else return;
     event.preventDefault();
+    event.stopPropagation();
+  }
+
+  // ---------- The color ----------
+
+  function pickColor(color) {
+    $('soColor').value = color;
+    $('soPickColor').style.setProperty('--picked', color);
+    $('soPickColor').children[1].textContent = color;
+    drawPreview();
+  }
+  function openColor(isOpen) {
+    const wasOpen = !$('soBoard').classList.contains('hide');
+    $('soBoard').classList.toggle('hide', !isOpen);
+    $('soPickColor').setAttribute('aria-expanded', isOpen);
+    if (isOpen) drawBoard($('soBoard'), $('soColor').value, pickColor);
+    else if (wasOpen) remember($('soColor').value);
+  }
+  function colorKeys(event) {
+    if (event.key === 'Escape') {
+      openColor(false);
+      $('soPickColor').focus();
+    } else if (event.key !== 'Enter' || event.target.tagName !== 'INPUT') return;
+    event.preventDefault(); // Enter would save the whole form.
     event.stopPropagation();
   }
 
@@ -293,6 +319,7 @@ export default function (view, params) {
       if (!settings.ServerAddress) $('soAddress').value = location.href.split('/web/')[0];
       $('soCreate').checked = settings.CreateAccounts;
       $('soHidePassword').checked = settings.HidePassword;
+      pickColor(readHex(settings.ButtonColor ?? '') ?? '#5865f2');
       pick(settings.ButtonIcon);
       drawRedirect();
       drawNew();
@@ -345,7 +372,14 @@ export default function (view, params) {
     openIcons(false);
     $('soPick').focus();
   });
-  view.querySelector('.so-picker').addEventListener('focusout', ({ relatedTarget, currentTarget }) => currentTarget.contains(relatedTarget) || openIcons(false));
+  $('soPickColor').addEventListener('click', () => openColor($('soBoard').classList.contains('hide')));
+  $('soBoard').addEventListener('keydown', colorKeys);
+  for (const [button, open] of [['soPick', openIcons], ['soPickColor', openColor]]) {
+    const picker = $(button).parentElement;
+    // Safari doesn't focus a button that is clicked, so going nowhere isn't leaving.
+    picker.addEventListener('focusout', ({ relatedTarget }) => relatedTarget && !picker.contains(relatedTarget) && open(false));
+    view.addEventListener('pointerdown', ({ target }) => picker.contains(target) || open(false));
+  }
   $('soCreate').addEventListener('change', drawNew);
   $('soCopy').addEventListener('click', () => navigator.clipboard.writeText($('soRedirect').textContent).then(() => Dashboard.alert('Copied')));
   view.addEventListener('viewshow', load);

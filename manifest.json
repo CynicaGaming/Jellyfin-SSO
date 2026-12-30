@@ -9,6 +9,14 @@
     "imageUrl": "https://raw.githubusercontent.com/CynicaGaming/Jellyfin-SSO/main/images/plugin.png",
     "versions": [
       {
+        "version": "1.9.0.0",
+        "changelog": "A better color picker, with a screen dropper, numbers and recent colors.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://raw.githubusercontent.com/CynicaGaming/Jellyfin-SSO/main/releases/jellyfin-sso_1.9.0.0.zip",
+        "checksum": "dff322c898df75b811a200ee871c426e",
+        "timestamp": "2026-12-30T21:14:53Z"
+      },
+      {
         "version": "1.8.1.0",
         "changelog": "The Style preview zooms in on the sign-in form.",
         "targetAbi": "12.0.0.0",

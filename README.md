@@ -28,7 +28,7 @@ The button is for the web app and for apps that show it. On TVs and in other app
 
 ## Development
 
-`./build.sh` needs the .NET 10 SDK and writes the plugin to `dist/`. `./release.sh "What changed"` also adds it to the catalog. `node --test test/flow.mjs` signs in to a running server with a provider that lies. Only use a server made for it, since it creates accounts. Set `JELLYFIN_URL` and `JELLYFIN_ADMIN=name:password`.
+`./build.sh` needs the .NET 10 SDK and writes the plugin to `dist/`. `./release.sh "What changed"` also adds it to the catalog. `node --test test/color.test.mjs` checks the color picker. `node --test test/flow.mjs` signs in to a running server with a provider that lies. Only use a server made for it, since it creates accounts. Set `JELLYFIN_URL` and `JELLYFIN_ADMIN=name:password`.
 
 ## License
 
