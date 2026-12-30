@@ -9,6 +9,14 @@
     "imageUrl": "https://raw.githubusercontent.com/CynicaGaming/Jellyfin-SSO/main/images/plugin.png",
     "versions": [
       {
+        "version": "1.5.0.0",
+        "changelog": "A Merge Account button for each connected account.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://raw.githubusercontent.com/CynicaGaming/Jellyfin-SSO/main/releases/jellyfin-sso_1.5.0.0.zip",
+        "checksum": "a4ad4cdcae425580f1fe10a69853f6d4",
+        "timestamp": "2026-12-30T20:38:14Z"
+      },
+      {
         "version": "1.4.0.0",
         "changelog": "Style: pick from every Material icon, with a preview, fill, corners and position. Accounts can be merged, with their watch history.",
         "targetAbi": "12.0.0.0",

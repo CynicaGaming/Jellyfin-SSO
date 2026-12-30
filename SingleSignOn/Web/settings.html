@@ -13,6 +13,9 @@
     #signOnSettings .so-options { max-height: 19em; margin-top: .5em; overflow-y: auto; }
     #signOnSettings .so-options button { display: flex; gap: .8em; align-items: center; width: 100%; height: 2.6em; padding: 0 .6em; border: 0; border-radius: .2em; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; content-visibility: auto; contain-intrinsic-height: 2.6em; }
     #signOnSettings .so-options button:hover, #signOnSettings .so-options button:focus-visible, #signOnSettings .so-options [aria-selected=true] { background: rgba(128, 128, 128, .3); }
+    #signOnSettings dialog { box-sizing: border-box; width: min(30em, calc(100vw - 2em)); padding: 1.6em; border: 1px solid rgba(128, 128, 128, .4); border-radius: .4em; background: #202020; color: #ddd; }
+    #signOnSettings dialog::backdrop { background: rgba(0, 0, 0, .6); }
+    #signOnSettings dialog h2 { margin: 0 0 1em; overflow-wrap: anywhere; }
     #signOnSettings .so-people a { display: flex; gap: 1em; align-items: center; padding: .7em .6em; border-top: 1px solid rgba(128, 128, 128, .25); color: inherit; text-decoration: none; }
     #signOnSettings .so-people a:hover, #signOnSettings .so-people a:focus-visible { background: rgba(128, 128, 128, .18); }
     #signOnSettings .so-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
@@ -94,13 +97,6 @@
           <select is="emby-select" id="soAccount" label="Account"></select>
           <div class="fieldDescription">The Jellyfin account they sign in to.</div>
         </div>
-        <div class="hide" id="soChange">
-          <div class="checkboxContainer checkboxContainer-withDescription" id="soMergeBox">
-            <label><input is="emby-checkbox" type="checkbox" id="soMerge" /><span></span></label>
-            <div class="fieldDescription checkboxFieldDescription"></div>
-          </div>
-          <button is="emby-button" type="button" class="raised" id="soMove" style="margin: 0 0 2em"><span></span></button>
-        </div>
         <div class="checkboxContainer checkboxContainer-withDescription" id="soDisable">
           <label><input is="emby-checkbox" type="checkbox" id="soDisabled" /><span>Disable Account</span></label>
           <div class="fieldDescription checkboxFieldDescription">Signs them out everywhere and keeps them out.</div>
@@ -109,9 +105,22 @@
         <button is="emby-button" type="submit" class="raised button-submit block"><span>Save</span></button>
         <div class="so-row so-actions">
           <a is="emby-linkbutton" class="raised" id="soMore"><span>More User Settings</span></a>
+          <button is="emby-button" type="button" class="raised" id="soMerge"><span>Merge Account</span></button>
           <button is="emby-button" type="button" class="raised button-delete" id="soDisconnect"><span>Disconnect</span></button>
         </div>
       </form>
+
+      <dialog id="soMergeBox" aria-labelledby="soMergeTitle">
+        <form method="dialog">
+          <h2 id="soMergeTitle"></h2>
+          <div class="selectContainer"><select is="emby-select" id="soInto" label="Merge Into" required></select></div>
+          <p id="soMergeText"></p>
+          <div class="so-row so-actions">
+            <button is="emby-button" type="submit" value="merge" class="raised button-delete"><span>Merge Account</span></button>
+            <button is="emby-button" type="submit" value="" formnovalidate class="raised"><span>Cancel</span></button>
+          </div>
+        </form>
+      </dialog>
     </div>
   </div>
 </div>

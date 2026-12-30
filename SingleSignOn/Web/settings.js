@@ -158,9 +158,7 @@ export default function (view, params) {
     const taken = people.map(({ UserId }) => UserId);
     $('soAccount').replaceChildren(...users.filter(({ Id }) => Id === user.Id || !taken.includes(Id)).map(({ Id, Name }) => new Option(Name, Id)));
     $('soAccount').value = user.Id;
-    $('soChange').classList.add('hide');
-    $('soMerge').checked = false;
-    $('soMergeBox').classList.toggle('hide', user.Policy.IsAdministrator); // An administrator is never deleted here.
+    $('soMerge').classList.toggle('hide', user.Policy.IsAdministrator); // An administrator is never deleted here.
     $('soDisabled').checked = user.Policy.IsDisabled;
     $('soDisable').classList.toggle('hide', user.Policy.IsAdministrator); // Jellyfin refuses it.
     $('soMore').href = `#/dashboard/users/${user.Id}/profile`;
@@ -172,8 +170,7 @@ export default function (view, params) {
     Dashboard.alert({ title: 'Not Saved', message: 'Jellyfin refused this change. Reload the page and try again.' });
   };
   const nameNow = () => view.querySelector('.so-head h1').textContent;
-  const change = (title, text, request, next) => Dashboard.confirm(text, title, async (isSure) => {
-    if (!isSure) return;
+  async function send(request, next) {
     Dashboard.showLoadingMsg();
     try {
       await api.ajax({ url: api.getUrl(`SignOn/Accounts/${params.user}`), ...request });
@@ -182,22 +179,25 @@ export default function (view, params) {
     } catch {
       refused();
     }
-  });
-
-  const nextName = () => $('soAccount').selectedOptions[0].text;
-  function drawChange() {
-    $('soChange').classList.toggle('hide', $('soAccount').value === params.user);
-    $('soMergeBox').querySelector('span').textContent = `Merge ${nameNow()} into ${nextName()}`;
-    $('soMergeBox').querySelector('.fieldDescription').textContent = `Moves watch history, favorites, ratings and playlists. ${nextName()} keeps its own permissions and password, and ${nameNow()} is deleted.`;
-    $('soMove').querySelector('span').textContent = $('soMerge').checked ? 'Merge Accounts' : 'Change Account';
   }
-  function moveAccount() {
-    const [next, merge] = [$('soAccount').value, $('soMerge').checked];
-    change(
-      merge ? 'Merge Accounts?' : 'Change Account?',
-      merge ? `Everything moves to ${nextName()}, and ${nameNow()} is deleted. This can't be undone.` : `They sign in to ${nextName()} from now on. The account ${nameNow()} stays until you delete it under Users.`,
-      { type: 'PUT', url: api.getUrl(`SignOn/Accounts/${params.user}`, { merge }), data: JSON.stringify(next), contentType: 'application/json' }, next,
-    );
+  const move = (next, merge) => send({ type: 'PUT', url: api.getUrl(`SignOn/Accounts/${params.user}`, { merge }), data: JSON.stringify(next), contentType: 'application/json' }, next);
+
+  function changeAccount({ target }) {
+    Dashboard.confirm(`They sign in to ${target.selectedOptions[0].text} from now on. The account ${nameNow()} stays until you delete it under Users.`, 'Change Account?', (isSure) => {
+      if (isSure) move(target.value, false);
+      else target.value = params.user;
+    });
+  }
+  const drawMerge = () => {
+    const name = $('soInto').value && $('soInto').selectedOptions[0].text;
+    $('soMergeText').textContent = name ? `Watch history, favorites, ratings and playlists move to ${name}, which keeps its own permissions and password. ${nameNow()} is then deleted. This can't be undone.` : '';
+  };
+  function openMerge() {
+    $('soMergeTitle').textContent = `Merge ${nameNow()}`;
+    $('soInto').replaceChildren(new Option('Select an account', ''), ...[...$('soAccount').options].filter(({ value }) => value !== params.user).map(({ text, value }) => new Option(text, value)));
+    drawMerge();
+    $('soMergeBox').returnValue = '';
+    $('soMergeBox').showModal();
   }
 
   async function savePerson(event) {
@@ -257,10 +257,11 @@ export default function (view, params) {
 
   $('soSettings').addEventListener('submit', save);
   $('soPerson').addEventListener('submit', savePerson);
-  $('soAccount').addEventListener('change', drawChange);
-  $('soMerge').addEventListener('change', drawChange);
-  $('soMove').addEventListener('click', moveAccount);
-  $('soDisconnect').addEventListener('click', () => change('Disconnect Account?', `${nameNow()} keeps their account. To connect it again, they need its password, which you can set under Users.`, { type: 'DELETE' }));
+  $('soAccount').addEventListener('change', changeAccount);
+  $('soMerge').addEventListener('click', openMerge);
+  $('soInto').addEventListener('change', drawMerge);
+  $('soMergeBox').addEventListener('close', ({ target }) => target.returnValue === 'merge' && move($('soInto').value, true));
+  $('soDisconnect').addEventListener('click', () => Dashboard.confirm(`${nameNow()} keeps their account. To connect it again, they need its password, which you can set under Users.`, 'Disconnect Account?', (isSure) => isSure && send({ type: 'DELETE' })));
   $('soAddress').addEventListener('input', drawRedirect);
   $('soStyle').addEventListener('input', drawPreview);
   $('soImage').addEventListener('input', () => pick($('soImage').value.trim(), true));

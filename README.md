@@ -16,7 +16,7 @@ Adds a sign-in button for any **OpenID Connect** provider to Jellyfin's sign-in 
 - With it off, they connect the account they already have with its password.
 - Accounts use the person's picture from the provider, and follow it when it changes. A picture somebody picks in Jellyfin is left alone.
 - Under **Connected Accounts**, open someone to change their libraries, permissions and account, or to disable or disconnect them.
-- When you change someone's account, **Merge** moves their watch history, favorites, ratings and playlists to the new one and deletes the old one. The new one keeps its own permissions and password.
+- **Merge Account** moves someone's watch history, favorites, ratings and playlists to another account and deletes the one they had. The other one keeps its own permissions and password.
 - An account is recognized by the provider's permanent ID, never by a name. A new account whose name is taken gets a number.
 - New accounts get a long random password that nobody knows, so nobody can sign in by name alone. Under **New Members** you pick their libraries and permissions. These apply when an account is created, and nobody becomes an administrator.
 - Disabled accounts, remote access and access schedules work as they do with a password.
