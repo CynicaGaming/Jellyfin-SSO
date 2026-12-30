@@ -49,19 +49,37 @@ export default function (view, params) {
       return null; // A proxy that doesn't allow frames.
     }
   };
+  /** Zooms in on the form and its buttons, wherever the theme puts them. */
+  function fitPreview(page) {
+    const [box, frame] = [$('soFrameBox'), $('soFrame')];
+    const parts = [...page.firstElementChild.querySelectorAll('*')].map((part) => part.getBoundingClientRect()).filter(({ width, height }) => width && height);
+    if (!parts.length || !box.clientWidth) return;
+    const margin = 32;
+    const left = Math.max(0, Math.min(...parts.map((part) => part.left)) - margin);
+    const top = Math.max(0, Math.min(...parts.map((part) => part.top)) - margin);
+    const right = Math.min(frame.clientWidth, Math.max(...parts.map((part) => part.right)) + margin);
+    const scale = Math.min(1, box.clientWidth / (right - left));
+    box.style.height = `${(Math.max(...parts.map((part) => part.bottom)) + margin - top) * scale}px`;
+    frame.style.transform = `translate(${(box.clientWidth - (left + right) * scale) / 2}px, ${-top * scale}px) scale(${scale})`;
+    frame.style.opacity = 1;
+  }
   function openPreview() {
     if ($('soFrame').src) return;
     $('soFrame').src = '?signon-preview#/login';
-    let tries = 0;
+    let [tries, wasThere] = [0, false];
+    // Goes on, because fonts, pictures and animations of the theme come later.
     const timer = setInterval(() => {
-      const isThere = signInPage();
-      if (!isThere && ++tries < 100) return;
-      clearInterval(timer);
-      if (isThere) return drawPreview();
-      $('soFrameBox').classList.add('hide');
-      $('soPreview').classList.remove('hide');
+      const page = signInPage();
+      if (!view.isConnected || (!page && ++tries > 100)) clearInterval(timer);
+      if (page) {
+        if (!wasThere) drawPreview();
+        wasThere = true;
+        fitPreview(page);
+      } else if (tries > 100) {
+        $('soFrameBox').classList.add('hide');
+        $('soPreview').classList.remove('hide');
+      }
     }, 150);
-    new ResizeObserver(([{ contentRect }]) => ($('soFrame').style.transform = `scale(${contentRect.width / 600})`)).observe($('soFrameBox'));
   }
   const drawPreview = () => {
     const look = {
@@ -70,7 +88,10 @@ export default function (view, params) {
     };
     window.JellyfinSSO?.place($('soPreview'), look);
     const real = signInPage();
-    if (real) $('soFrame').contentWindow.JellyfinSSO.place(real, look);
+    if (real) {
+      $('soFrame').contentWindow.JellyfinSSO.place(real, look);
+      fitPreview(real);
+    }
     $('soPositionBox').classList.toggle('hide', $('soHidePassword').checked);
   };
   /** An icon's name, a link to an image, or nothing. */
