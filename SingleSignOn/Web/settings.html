@@ -17,6 +17,11 @@
     #signOnSettings dialog::backdrop { background: rgba(0, 0, 0, .6); }
     #signOnSettings dialog h2 { margin: 0 0 1em; overflow-wrap: anywhere; }
     #signOnSettings dialog .so-actions { justify-content: center; }
+    #signOnSettings .so-tabs { display: flex; gap: 1.6em; margin: 0 0 1.6em; border-bottom: 1px solid rgba(128, 128, 128, .3); }
+    #signOnSettings .so-tabs button { margin: 0 0 -1px; padding: .8em 0; border: 0; border-bottom: 2px solid transparent; background: none; color: inherit; font: inherit; font-weight: 600; opacity: .7; cursor: pointer; }
+    #signOnSettings .so-tabs button:hover, #signOnSettings .so-tabs button:focus-visible { opacity: 1; }
+    #signOnSettings .so-tabs [aria-selected=true] { border-color: #00a4dc; opacity: 1; }
+    #signOnSettings .so-people a:first-child { border-top: 0; }
     #signOnSettings .so-people a { display: flex; gap: 1em; align-items: center; padding: .7em .6em; border-top: 1px solid rgba(128, 128, 128, .25); color: inherit; text-decoration: none; }
     #signOnSettings .so-people a:hover, #signOnSettings .so-people a:focus-visible { background: rgba(128, 128, 128, .18); }
     #signOnSettings .so-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
@@ -31,9 +36,15 @@
   </style>
   <div data-role="content">
     <div class="content-primary">
-      <form id="soSettings" class="hide">
+      <div id="soTop" class="hide">
         <h1 class="sectionTitle">Jellyfin SSO</h1>
+        <div class="so-tabs" role="tablist">
+          <button type="button" role="tab" id="soConnectedTab" aria-controls="soConnected">Connected Accounts</button>
+          <button type="button" role="tab" id="soSettingsTab" aria-controls="soSettings">Settings</button>
+        </div>
+      </div>
 
+      <form id="soSettings" class="hide" role="tabpanel" aria-labelledby="soSettingsTab">
         <h2 class="sectionTitle">Provider</h2>
         <div class="inputContainer">
           <input is="emby-input" id="soAddress" type="url" required label="Server Address" />
@@ -87,8 +98,7 @@
         <button is="emby-button" type="submit" class="raised button-submit block"><span>Save</span></button>
       </form>
 
-      <div id="soConnected" class="hide">
-        <h2 class="sectionTitle" style="margin-top: 2em">Connected Accounts</h2>
+      <div id="soConnected" class="hide" role="tabpanel" aria-labelledby="soConnectedTab">
         <div class="so-people" id="soPeople"></div>
       </div>
 

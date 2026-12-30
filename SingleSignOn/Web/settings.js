@@ -216,12 +216,21 @@ export default function (view, params) {
     }
   }
 
+  const TABS = ['soConnected', 'soSettings'];
+  const openTab = (open) => {
+    for (const id of TABS) {
+      $(id).classList.toggle('hide', id !== open);
+      $(`${id}Tab`).setAttribute('aria-selected', id === open);
+    }
+  };
+
   async function load() {
     Dashboard.showLoadingMsg();
     try {
-      for (const id of params.user ? ['soPerson'] : ['soSettings', 'soConnected']) $(id).classList.remove('hide');
+      $(params.user ? 'soPerson' : 'soTop').classList.remove('hide');
       if (params.user) return await drawPerson();
       const settings = await api.getPluginConfiguration(ID);
+      openTab(settings.ClientId ? 'soConnected' : 'soSettings'); // Nobody can be connected before it is set up.
       for (const [id, key] of Object.entries(FIELDS)) $(id).value = settings[key] ?? '';
       // Right for whoever opens this page the way everyone else does.
       if (!settings.ServerAddress) $('soAddress').value = location.href.split('/web/')[0];
@@ -255,6 +264,7 @@ export default function (view, params) {
     Dashboard.processPluginConfigurationUpdateResult(await api.updatePluginConfiguration(ID, settings));
   }
 
+  for (const id of TABS) $(`${id}Tab`).addEventListener('click', () => openTab(id));
   $('soSettings').addEventListener('submit', save);
   $('soPerson').addEventListener('submit', savePerson);
   $('soAccount').addEventListener('change', changeAccount);

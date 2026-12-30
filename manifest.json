@@ -9,6 +9,14 @@
     "imageUrl": "https://raw.githubusercontent.com/CynicaGaming/Jellyfin-SSO/main/images/plugin.png",
     "versions": [
       {
+        "version": "1.6.0.0",
+        "changelog": "Connected Accounts and Settings each have a tab.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://raw.githubusercontent.com/CynicaGaming/Jellyfin-SSO/main/releases/jellyfin-sso_1.6.0.0.zip",
+        "checksum": "d7f85e609c085aaf39d16cf12e237852",
+        "timestamp": "2026-12-30T20:51:47Z"
+      },
+      {
         "version": "1.5.1.0",
         "changelog": "Centered buttons in the Merge Account window.",
         "targetAbi": "12.0.0.0",
