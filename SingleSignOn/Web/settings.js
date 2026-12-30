@@ -1,5 +1,8 @@
 const ID = '6f0f2c0e-7d0b-4b52-9a55-2d3f6c1c8a7e';
 
+/** The open tab, for the way back from someone's page. */
+let tab = 'soSettings';
+
 export default function (view, params) {
   const $ = (id) => view.querySelector(`#${id}`);
   const api = window.ApiClient;
@@ -39,9 +42,11 @@ export default function (view, params) {
   };
   const label = (text) => Object.assign(document.createElement('span'), { textContent: text });
   const drawPreview = () => {
-    // From login.js, so that it is the real one.
-    $('soPreview').replaceChildren(window.JellyfinSSO?.draw({ text: $('soText').value, icon: $('soIcon').value, color: $('soColor').value, fill: $('soFill').value, corners: $('soCorners').value }) ?? '');
-    $('soPosition').disabled = $('soHidePassword').checked;
+    window.JellyfinSSO?.place($('soPreview'), {
+      text: $('soText').value, icon: $('soIcon').value, color: $('soColor').value, fill: $('soFill').value, corners: $('soCorners').value,
+      position: $('soPosition').value, hidePassword: $('soHidePassword').checked,
+    });
+    $('soPositionBox').classList.toggle('hide', $('soHidePassword').checked);
   };
   /** An icon's name, a link to an image, or nothing. */
   function pick(icon, hasImage = isImage(icon)) {
@@ -216,8 +221,10 @@ export default function (view, params) {
     }
   }
 
-  const TABS = ['soConnected', 'soSettings'];
+  const TABS = ['soSettings', 'soStyle', 'soConnected'];
   const openTab = (open) => {
+    tab = open;
+    $('soForm').classList.toggle('hide', open === 'soConnected');
     for (const id of TABS) {
       $(id).classList.toggle('hide', id !== open);
       $(`${id}Tab`).setAttribute('aria-selected', id === open);
@@ -228,9 +235,12 @@ export default function (view, params) {
     Dashboard.showLoadingMsg();
     try {
       $(params.user ? 'soPerson' : 'soTop').classList.remove('hide');
-      if (params.user) return await drawPerson();
+      if (params.user) {
+        tab = 'soConnected';
+        return await drawPerson();
+      }
       const settings = await api.getPluginConfiguration(ID);
-      openTab(settings.ClientId ? 'soConnected' : 'soSettings'); // Nobody can be connected before it is set up.
+      openTab(tab);
       for (const [id, key] of Object.entries(FIELDS)) $(id).value = settings[key] ?? '';
       // Right for whoever opens this page the way everyone else does.
       if (!settings.ServerAddress) $('soAddress').value = location.href.split('/web/')[0];
@@ -248,14 +258,14 @@ export default function (view, params) {
   async function save(event) {
     event.preventDefault();
     Dashboard.showLoadingMsg();
+    const settings = await api.getPluginConfiguration(ID);
     try {
-      // Everything stays filled in, so a wrong address can be corrected.
-      await api.ajax({ type: 'POST', url: api.getUrl('SignOn/Test'), data: JSON.stringify($('soIssuer').value), contentType: 'application/json' });
+      // Only a new address: a provider that is down doesn't keep anyone from changing the style.
+      if ($('soIssuer').value.trim() !== settings.IssuerUrl) await api.ajax({ type: 'POST', url: api.getUrl('SignOn/Test'), data: JSON.stringify($('soIssuer').value), contentType: 'application/json' });
     } catch {
       Dashboard.hideLoadingMsg();
       return Dashboard.alert({ title: 'Not Saved', message: 'No provider answered at this Issuer URL. Check the address, and that this server can reach it.' });
     }
-    const settings = await api.getPluginConfiguration(ID);
     for (const [id, key] of Object.entries(FIELDS)) settings[key] = $(id).value.trim();
     settings.ServerAddress = address();
     settings.CreateAccounts = $('soCreate').checked;
@@ -265,7 +275,9 @@ export default function (view, params) {
   }
 
   for (const id of TABS) $(`${id}Tab`).addEventListener('click', () => openTab(id));
-  $('soSettings').addEventListener('submit', save);
+  $('soForm').addEventListener('submit', save);
+  // Save covers both tabs, and the browser can't point at a field on the hidden one.
+  $('soForm').addEventListener('invalid', () => openTab($('soForm').querySelector('input:invalid').closest('[role=tabpanel]').id), true);
   $('soPerson').addEventListener('submit', savePerson);
   $('soAccount').addEventListener('change', changeAccount);
   $('soMerge').addEventListener('click', openMerge);

@@ -47,7 +47,6 @@
     : make('span', { className: `material-icons ${icon.replace(/[^a-z0-9_]/g, '')}`, ariaHidden: 'true' }));
 
   const RADIUS = { Square: '0', Rounded: '.3em', Pill: '3em' };
-  /** The button, here and in the preview of the settings. */
   function draw(look) {
     const color = /^#[0-9a-f]{6}$/i.test(look.color) ? look.color : '#5865f2';
     const button = make('a', { className: 'signon-button' }, look.icon ? iconOf(look.icon) : '', make('span', {}, look.text));
@@ -56,7 +55,27 @@
     button.style.borderRadius = RADIUS[look.corners] ?? RADIUS.Rounded;
     return button;
   }
-  window.JellyfinSSO = { draw };
+  /** Puts the button on a sign-in page: the real one, or the preview in the settings. */
+  function place(page, look) {
+    page.querySelectorAll('.signon-top, .signon-button, .signon-note, .signon-password').forEach((old) => old.remove());
+    const content = page.querySelector('.readOnlyContent');
+    const button = draw(look);
+    page.classList.toggle('signon-only', look.hidePassword);
+    if (look.hidePassword) {
+      const back = make('button', { type: 'button', className: 'raised cancel block emby-button signon-password' }, 'Use a Password');
+      back.addEventListener('click', () => {
+        page.classList.remove('signon-only');
+        back.remove();
+      });
+      content.prepend(button, back);
+    } else if (look.position === 'Above') {
+      page.firstElementChild.prepend(make('div', { className: 'readOnlyContent signon-top' }, button, make('div', { className: 'signon-or' }, 'or')));
+    } else {
+      content.prepend(button);
+    }
+    return button;
+  }
+  window.JellyfinSSO = { place };
 
   /** Told once: what came back in the address is removed right away. */
   const outcome = () => {
@@ -77,23 +96,8 @@
       look = undefined;
       return;
     }
-    const content = page.querySelector('.readOnlyContent:not(.signon-top)');
-    if (!content) return;
-    page.querySelectorAll('.signon-top, .signon-button, .signon-note, .signon-password').forEach((old) => old.remove());
-    const button = draw(look);
-    page.classList.toggle('signon-only', look.hidePassword);
-    if (look.hidePassword) {
-      const back = make('button', { type: 'button', className: 'raised cancel block emby-button signon-password' }, 'Use a Password');
-      back.addEventListener('click', () => {
-        page.classList.remove('signon-only');
-        back.remove();
-      });
-      content.prepend(button, back);
-    } else if (look.position === 'Above') {
-      page.firstElementChild.prepend(make('div', { className: 'readOnlyContent signon-top' }, button, make('div', { className: 'signon-or' }, 'or')));
-    } else {
-      content.prepend(button);
-    }
+    if (!page.querySelector('.readOnlyContent')) return;
+    const button = place(page, look);
     if (how === 'done') return enter(page);
     if (MESSAGES[how]) button.before(note(MESSAGES[how], true));
   }

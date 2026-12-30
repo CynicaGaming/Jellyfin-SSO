@@ -2,14 +2,20 @@
   <style>
     #signOnSettings .so-row { display: flex; gap: .8em; align-items: center; }
     #signOnSettings .so-row code { flex: 1; min-width: 0; padding: .8em 1em; border-radius: .3em; background: rgba(128, 128, 128, .18); overflow-wrap: anywhere; }
-    #signOnSettings .so-look { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0 1em; align-items: start; }
-    #signOnSettings .so-look input[type=color] { width: 100%; height: 2.9em; padding: .2em; border: 0; border-radius: .2em; background: rgba(128, 128, 128, .18); cursor: pointer; }
+    #signOnSettings #soStyle:not(.hide) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 2.5em; margin-bottom: 1.8em; }
+    #signOnSettings .so-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0 1em; align-items: start; }
+    #signOnSettings input[type=color] { width: 100%; height: 2.9em; padding: .2em; border: 0; border-radius: .2em; background: rgba(128, 128, 128, .18); cursor: pointer; }
+    #signOnSettings .so-side { position: sticky; top: 4em; align-self: start; }
     #signOnSettings .so-list { padding: .5em 1em; margin: 0 0 1.8em; }
-    #signOnSettings .so-preview { max-width: 27em; margin: 0 auto 2em; }
+    #signOnSettings .so-preview { padding: 1.6em 1.8em; border: 1px solid rgba(128, 128, 128, .3); border-radius: .4em; font-size: .85em; }
+    #signOnSettings .so-preview :is(.manualLoginForm, .readOnlyContent) { width: auto; max-width: none; margin: 0 !important; }
+    #signOnSettings .so-preview h1 { margin: 0 0 .8em; text-align: center; }
+    #signOnSettings .so-preview .inputContainer { margin-bottom: 1em; }
+    #signOnSettings .so-preview .emby-button { box-sizing: border-box; width: 100%; margin: .35em 0; }
     #signOnSettings .so-picker { position: relative; }
     #signOnSettings #soPick { display: flex; gap: .6em; align-items: center; width: 100%; text-align: left; cursor: pointer; }
     #signOnSettings #soPick span:nth-child(2) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    #signOnSettings .so-icons { position: absolute; z-index: 5; top: 100%; left: 0; right: 0; padding: .6em; border: 1px solid rgba(128, 128, 128, .4); border-radius: .3em; background: #202020; box-shadow: 0 .5em 2em rgba(0, 0, 0, .5); }
+    #signOnSettings .so-icons { position: absolute; z-index: 5; top: 100%; left: 0; width: 18em; max-width: calc(100vw - 3em); box-sizing: border-box; padding: .6em; border: 1px solid rgba(128, 128, 128, .4); border-radius: .3em; background: #202020; box-shadow: 0 .5em 2em rgba(0, 0, 0, .5); }
     #signOnSettings .so-options { max-height: 19em; margin-top: .5em; overflow-y: auto; }
     #signOnSettings .so-options button { display: flex; gap: .8em; align-items: center; width: 100%; height: 2.6em; padding: 0 .6em; border: 0; border-radius: .2em; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; content-visibility: auto; contain-intrinsic-height: 2.6em; }
     #signOnSettings .so-options button:hover, #signOnSettings .so-options button:focus-visible, #signOnSettings .so-options [aria-selected=true] { background: rgba(128, 128, 128, .3); }
@@ -32,19 +38,21 @@
     #signOnSettings .so-head .so-face { width: 4.5em; height: 4.5em; }
     #signOnSettings .so-actions { flex-wrap: wrap; margin-top: 1em; }
     #signOnSettings .so-actions > * { margin: 0; }
-    @media (max-width: 40em) { #signOnSettings .so-look { grid-template-columns: 1fr; } }
+    @media (max-width: 50em) { #signOnSettings #soStyle:not(.hide) { grid-template-columns: minmax(0, 1fr); } #signOnSettings .so-side { position: static; order: -1; } }
   </style>
   <div data-role="content">
     <div class="content-primary">
       <div id="soTop" class="hide">
         <h1 class="sectionTitle">Jellyfin SSO</h1>
         <div class="so-tabs" role="tablist">
-          <button type="button" role="tab" id="soConnectedTab" aria-controls="soConnected">Connected Accounts</button>
           <button type="button" role="tab" id="soSettingsTab" aria-controls="soSettings">Settings</button>
+          <button type="button" role="tab" id="soStyleTab" aria-controls="soStyle">Style</button>
+          <button type="button" role="tab" id="soConnectedTab" aria-controls="soConnected">Connected Accounts</button>
         </div>
       </div>
 
-      <form id="soSettings" class="hide" role="tabpanel" aria-labelledby="soSettingsTab">
+      <form id="soForm" class="hide">
+        <div id="soSettings" role="tabpanel" aria-labelledby="soSettingsTab">
         <h2 class="sectionTitle">Provider</h2>
         <div class="inputContainer">
           <input is="emby-input" id="soAddress" type="url" required label="Server Address" />
@@ -59,32 +67,6 @@
         <div class="inputContainer"><input is="emby-input" id="soClient" type="text" required label="Client ID" autocomplete="off" /></div>
         <div class="inputContainer"><input is="emby-input" id="soSecret" type="password" required label="Client Secret" autocomplete="new-password" /></div>
 
-        <h2 class="sectionTitle">Style</h2>
-        <div id="soStyle">
-        <div class="so-preview" id="soPreview" aria-label="Preview"></div>
-        <div class="so-look">
-          <div class="inputContainer"><input is="emby-input" id="soText" type="text" required maxlength="60" label="Text" /></div>
-          <div class="inputContainer so-picker">
-            <div class="inputLabel">Icon</div>
-            <button type="button" id="soPick" class="emby-input" aria-label="Icon" aria-haspopup="listbox" aria-expanded="false"></button>
-            <div class="so-icons hide" id="soIcons">
-              <input type="search" class="emby-input" id="soFind" placeholder="Search" aria-label="Search icons" autocomplete="off" />
-              <div class="so-options" id="soOptions" role="listbox" aria-label="Icons"></div>
-            </div>
-            <input type="hidden" id="soIcon" />
-          </div>
-          <div class="inputContainer"><label class="inputLabel" for="soColor">Color</label><input id="soColor" type="color" /></div>
-          <div class="selectContainer"><select is="emby-select" id="soFill" label="Fill"><option>Solid</option><option>Outline</option></select></div>
-          <div class="selectContainer"><select is="emby-select" id="soCorners" label="Corners"><option>Square</option><option>Rounded</option><option>Pill</option></select></div>
-          <div class="selectContainer"><select is="emby-select" id="soPosition" label="Position"><option value="Above">Above Password Sign-In</option><option value="Below">Below Password Sign-In</option></select></div>
-        </div>
-        <div class="inputContainer hide" id="soImageBox"><input is="emby-input" id="soImage" type="url" label="Image Link" /></div>
-        <div class="checkboxContainer checkboxContainer-withDescription">
-          <label><input is="emby-checkbox" type="checkbox" id="soHidePassword" /><span>Hide Password Sign-In</span></label>
-          <div class="fieldDescription checkboxFieldDescription">People can still open it with a Use a Password button.</div>
-        </div>
-        </div>
-
         <h2 class="sectionTitle">New Members</h2>
         <div class="checkboxContainer checkboxContainer-withDescription">
           <label><input is="emby-checkbox" type="checkbox" id="soCreate" /><span>Create Accounts</span></label>
@@ -93,6 +75,57 @@
         <div id="soNew">
           <p class="fieldDescription">What new accounts can see and do.</p>
           <div class="so-access"></div>
+        </div>
+
+        </div>
+
+        <div id="soStyle" role="tabpanel" aria-labelledby="soStyleTab">
+          <div>
+            <h2 class="sectionTitle">Button</h2>
+            <div class="inputContainer"><input is="emby-input" id="soText" type="text" required maxlength="60" label="Text" /></div>
+            <div class="so-pair">
+              <div class="inputContainer so-picker">
+                <div class="inputLabel">Icon</div>
+                <button type="button" id="soPick" class="emby-input" aria-label="Icon" aria-haspopup="listbox" aria-expanded="false"></button>
+                <div class="so-icons hide" id="soIcons">
+                  <input type="search" class="emby-input" id="soFind" placeholder="Search" aria-label="Search icons" autocomplete="off" />
+                  <div class="so-options" id="soOptions" role="listbox" aria-label="Icons"></div>
+                </div>
+                <input type="hidden" id="soIcon" />
+              </div>
+              <div class="inputContainer"><label class="inputLabel" for="soColor">Color</label><input id="soColor" type="color" /></div>
+            </div>
+            <div class="inputContainer hide" id="soImageBox"><input is="emby-input" id="soImage" type="url" label="Image Link" /></div>
+            <div class="so-pair">
+              <div class="selectContainer"><select is="emby-select" id="soFill" label="Fill"><option>Solid</option><option>Outline</option></select></div>
+              <div class="selectContainer"><select is="emby-select" id="soCorners" label="Corners"><option>Square</option><option>Rounded</option><option>Pill</option></select></div>
+            </div>
+
+            <h2 class="sectionTitle">Sign-In Page</h2>
+            <div class="checkboxContainer checkboxContainer-withDescription">
+              <label><input is="emby-checkbox" type="checkbox" id="soHidePassword" /><span>Hide Password Sign-In</span></label>
+              <div class="fieldDescription checkboxFieldDescription">People can still open it with a Use a Password button.</div>
+            </div>
+            <div class="selectContainer" id="soPositionBox"><select is="emby-select" id="soPosition" label="Position"><option value="Above">Above Password Sign-In</option><option value="Below">Below Password Sign-In</option></select></div>
+          </div>
+          <div class="so-side">
+            <h2 class="sectionTitle">Preview</h2>
+            <!-- Built like Jellyfin's own page: login.js puts the button on both. -->
+            <div class="so-preview" id="soPreview" inert>
+              <div>
+                <div class="manualLoginForm">
+                  <h1 class="sectionTitle">Please sign in</h1>
+                  <div class="inputContainer"><div class="inputLabel">User</div><input class="emby-input" type="text" /></div>
+                  <div class="inputContainer"><div class="inputLabel">Password</div><input class="emby-input" type="text" /></div>
+                  <button type="button" class="raised button-submit block emby-button">Sign In</button>
+                </div>
+                <div class="readOnlyContent">
+                  <button type="button" class="raised cancel block emby-button">Use Quick Connect</button>
+                  <button type="button" class="raised cancel block emby-button btnForgotPassword">Forgot Password</button>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
 
         <button is="emby-button" type="submit" class="raised button-submit block"><span>Save</span></button>
